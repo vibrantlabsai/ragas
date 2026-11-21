@@ -85,6 +85,8 @@ The two label sequences must:
 - have the same, non-zero length;
 - contain hashable labels and no `None` values.
 
+Lists and tuples are the expected inputs; other iterables of labels, such as NumPy arrays and pandas Series, are also accepted.
+
 Labels can be strings, numbers, booleans, or other hashable categorical values. This metric implements the unweighted form of Cohen's kappa for nominal categories; it does not treat nearby numeric scores as partial agreement.
 
 When both raters use one identical label for every item, chance-expected agreement is 1 and Cohen's kappa is mathematically undefined. `JudgeAgreement` uses the disclosed convention of returning `1.0` for that case because observed agreement is perfect.

@@ -73,12 +73,19 @@ class JudgeAgreementResult:
         }
 
 
-def _validate_labels(labels: t.Sequence[t.Hashable], name: str) -> t.List[t.Hashable]:
-    """Validate and copy a sequence of categorical labels."""
-    if isinstance(labels, (str, bytes)) or not isinstance(labels, t.Sequence):
+def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hashable]:
+    """Validate and copy an iterable of categorical labels.
+
+    Lists and tuples are the expected inputs; other non-string iterables of
+    labels, such as NumPy arrays and pandas Series, are also accepted.
+    """
+    if isinstance(labels, (str, bytes, t.Mapping)):
         raise ValueError(f"{name} must be a sequence of categorical labels")
 
-    validated = list(labels)
+    try:
+        validated = list(labels)
+    except TypeError as exc:
+        raise ValueError(f"{name} must be a sequence of categorical labels") from exc
     for label in validated:
         if label is None:
             raise ValueError(f"{name} must not contain None labels")
@@ -90,8 +97,8 @@ def _validate_labels(labels: t.Sequence[t.Hashable], name: str) -> t.List[t.Hash
 
 
 def compute_judge_agreement(
-    judge_labels: t.Sequence[t.Hashable],
-    reference_labels: t.Sequence[t.Hashable],
+    judge_labels: t.Iterable[t.Hashable],
+    reference_labels: t.Iterable[t.Hashable],
 ) -> JudgeAgreementResult:
     """Compute Cohen's kappa and related agreement statistics.
 
@@ -177,8 +184,8 @@ def compute_judge_agreement(
 
 
 def cohens_kappa(
-    judge_labels: t.Sequence[t.Hashable],
-    reference_labels: t.Sequence[t.Hashable],
+    judge_labels: t.Iterable[t.Hashable],
+    reference_labels: t.Iterable[t.Hashable],
 ) -> float:
     """Return Cohen's kappa for two paired sequences of categorical labels."""
     return compute_judge_agreement(judge_labels, reference_labels).kappa

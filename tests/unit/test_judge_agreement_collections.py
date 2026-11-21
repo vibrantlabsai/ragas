@@ -178,6 +178,75 @@ class TestJudgeAgreementCollections:
                 reference_labels=["p", "a", "s", "s"],
             )
 
+    def test_numeric_and_boolean_labels(self):
+        """Test that numeric and boolean labels are supported."""
+        numeric = compute_judge_agreement(
+            judge_labels=[1, 0, 1],
+            reference_labels=[1, 0, 0],
+        )
+        assert numeric.kappa == pytest.approx(0.4)
+
+        boolean_labels = [True, False, True, False]
+        boolean = compute_judge_agreement(
+            judge_labels=boolean_labels,
+            reference_labels=boolean_labels,
+        )
+        assert boolean.kappa == pytest.approx(1.0)
+
+    def test_sync_score_method(self, judge_agreement):
+        """Test the synchronous score method highlighted in the docs."""
+        result = judge_agreement.score(
+            judge_labels=["pass", "pass", "fail", "fail"],
+            reference_labels=["pass", "fail", "fail", "fail"],
+        )
+
+        assert result.value == pytest.approx(0.5)
+        assert judge_agreement.last_result is not None
+        assert judge_agreement.last_result.observed_agreement == pytest.approx(0.75)
+
+    def test_numpy_and_pandas_inputs(self):
+        """Test that NumPy arrays and pandas Series are accepted."""
+        np = pytest.importorskip("numpy")
+        pd = pytest.importorskip("pandas")
+
+        judge_labels = [
+            "pass",
+            "pass",
+            "pass",
+            "pass",
+            "fail",
+            "fail",
+            "fail",
+            "fail",
+            "pass",
+            "pass",
+        ]
+        reference_labels = [
+            "pass",
+            "pass",
+            "pass",
+            "pass",
+            "pass",
+            "fail",
+            "fail",
+            "fail",
+            "fail",
+            "fail",
+        ]
+
+        from_array = compute_judge_agreement(
+            judge_labels=np.array(judge_labels),
+            reference_labels=np.array(reference_labels),
+        )
+        from_series = compute_judge_agreement(
+            judge_labels=pd.Series(judge_labels),
+            reference_labels=pd.Series(reference_labels),
+        )
+
+        # Same hand-computed worked example as above: kappa = 0.4.
+        assert from_array.kappa == pytest.approx(0.4)
+        assert from_series.kappa == pytest.approx(0.4)
+
     def test_sklearn_cross_check_when_available(self):
         """Cross-check the worked example with scikit-learn when installed."""
         cohen_kappa_score = pytest.importorskip(

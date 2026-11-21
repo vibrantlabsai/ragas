@@ -64,8 +64,8 @@ class JudgeAgreement(BaseMetric):
 
     async def ascore(
         self,
-        judge_labels: t.Sequence[t.Hashable],
-        reference_labels: t.Sequence[t.Hashable],
+        judge_labels: t.Iterable[t.Hashable],
+        reference_labels: t.Iterable[t.Hashable],
     ) -> MetricResult:
         """
         Calculate Cohen's kappa asynchronously.
