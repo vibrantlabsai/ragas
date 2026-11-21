@@ -281,3 +281,74 @@ class TestJudgeAgreementCollections:
         assert compute_judge_agreement(
             judge_labels, reference_labels
         ).kappa == pytest.approx(cohen_kappa_score(reference_labels, judge_labels))
+
+    @pytest.mark.parametrize(
+        "judge_labels,reference_labels",
+        [
+            ({"pass", "fail"}, ["pass", "fail"]),
+            (frozenset(["pass", "fail"]), ["pass", "fail"]),
+            (["pass", "fail"], {"pass", "fail"}),
+        ],
+    )
+    def test_unordered_containers_rejected(self, judge_labels, reference_labels):
+        """Test that unordered containers are rejected as label inputs."""
+        # Labels are paired by position, so an unordered container such as
+        # a set cannot say which judge label belongs with which reference
+        # label; converting it to a list would impose an arbitrary order
+        # and produce an arbitrary kappa.
+        with pytest.raises(ValueError, match="ordered sequence"):
+            compute_judge_agreement(
+                judge_labels=judge_labels,
+                reference_labels=reference_labels,
+            )
+
+    def test_nan_labels_rejected(self):
+        """Test that NaN labels are rejected instead of corrupting agreement."""
+        # NaN is not equal to itself, so a NaN label can never register as
+        # agreement; identical sequences containing NaN must raise rather
+        # than report a corrupted agreement value.
+        with pytest.raises(ValueError, match="NaN"):
+            compute_judge_agreement(
+                judge_labels=[1.0, float("nan")],
+                reference_labels=[1.0, float("nan")],
+            )
+        with pytest.raises(ValueError, match="NaN"):
+            compute_judge_agreement(
+                judge_labels=["pass", "fail"],
+                reference_labels=["pass", float("nan")],
+            )
+
+    def test_nan_from_numpy_and_pandas_rejected(self):
+        """Test that NaN arriving via NumPy or pandas inputs is rejected."""
+        np = pytest.importorskip("numpy")
+        pd = pytest.importorskip("pandas")
+
+        with pytest.raises(ValueError, match="NaN"):
+            compute_judge_agreement(
+                judge_labels=np.array([1.0, np.nan]),
+                reference_labels=np.array([1.0, np.nan]),
+            )
+        # A numeric pandas Series represents a missing value as NaN.
+        with pytest.raises(ValueError, match="NaN"):
+            compute_judge_agreement(
+                judge_labels=pd.Series([1.0, None]),
+                reference_labels=pd.Series([1.0, None]),
+            )
+
+    def test_disjoint_label_sets(self):
+        """Test label sets that share no label at all."""
+        result = compute_judge_agreement(
+            judge_labels=["a", "b"],
+            reference_labels=["c", "d"],
+        )
+
+        # The raters never agree, and because no label is used by both
+        # raters, chance-expected agreement is also 0, so kappa is 0.
+        assert result.observed_agreement == 0.0
+        assert result.expected_agreement == 0.0
+        assert result.kappa == 0.0
+        assert set(result.per_label_agreement) == {"a", "b", "c", "d"}
+        assert all(
+            agreement.agreement == 0.0
+            for agreement in result.per_label_agreement.values()
+        )

@@ -76,11 +76,19 @@ class JudgeAgreementResult:
 def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hashable]:
     """Validate and copy an iterable of categorical labels.
 
-    Lists and tuples are the expected inputs; other non-string iterables of
-    labels, such as NumPy arrays and pandas Series, are also accepted.
+    Lists and tuples are the expected inputs; other ordered non-string
+    iterables of labels, such as NumPy arrays and pandas Series, are also
+    accepted. Unordered containers such as sets are rejected because the
+    labels are paired by position, and NaN labels are rejected because NaN
+    is not equal to itself, so it could never register as agreement.
     """
     if isinstance(labels, (str, bytes, t.Mapping)):
         raise ValueError(f"{name} must be a sequence of categorical labels")
+    if isinstance(labels, (set, frozenset)):
+        raise ValueError(
+            f"{name} must be an ordered sequence of categorical labels; "
+            "unordered containers such as sets are not accepted"
+        )
 
     try:
         validated = list(labels)
@@ -89,6 +97,8 @@ def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hash
     for label in validated:
         if label is None:
             raise ValueError(f"{name} must not contain None labels")
+        if isinstance(label, float) and math.isnan(label):
+            raise ValueError(f"{name} must not contain NaN labels")
         try:
             hash(label)
         except TypeError as exc:
@@ -114,8 +124,9 @@ def compute_judge_agreement(
         and chance-expected agreement, and per-label agreement.
 
     Raises:
-        ValueError: If the sequences have different lengths, are empty, or
-            contain missing or unhashable labels.
+        ValueError: If the sequences have different lengths, are empty, are
+            unordered containers such as sets, or contain missing (None or
+            NaN) or unhashable labels.
 
     Note:
         Cohen's kappa is undefined when both raters use one identical label

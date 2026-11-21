@@ -83,9 +83,9 @@ The two label sequences must:
 
 - contain labels for the same items, in the same order;
 - have the same, non-zero length;
-- contain hashable labels and no `None` values.
+- contain hashable labels and no missing values (`None` or `NaN`).
 
-Lists and tuples are the expected inputs; other iterables of labels, such as NumPy arrays and pandas Series, are also accepted.
+Lists and tuples are the expected inputs; other ordered iterables of labels, such as NumPy arrays and pandas Series, are also accepted. Unordered containers such as sets are not accepted, because the labels are paired by position.
 
 Labels can be strings, numbers, booleans, or other hashable categorical values. This metric implements the unweighted form of Cohen's kappa for nominal categories; it does not treat nearby numeric scores as partial agreement.
 
