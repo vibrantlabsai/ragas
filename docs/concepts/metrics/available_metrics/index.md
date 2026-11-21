@@ -14,6 +14,10 @@ Each metric are essentially paradigms that are designed to evaluate a particular
 - [Multimodal Faithfulness](multi_modal_faithfulness.md)
 - [Multimodal Relevance](multi_modal_relevance.md)
 
+## Judge Alignment
+
+- [Judge Agreement](judge_agreement.md)
+
 ## Nvidia Metrics
 - [Answer Accuracy](nvidia_metrics.md#answer-accuracy)
 - [Context Relevance](nvidia_metrics.md#context-relevance)
