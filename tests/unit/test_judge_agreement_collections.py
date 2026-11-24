@@ -1,5 +1,7 @@
 """Tests for JudgeAgreement metric (collections implementation)."""
 
+from decimal import Decimal
+
 import pytest
 
 from ragas.metrics.collections import JudgeAgreement
@@ -352,3 +354,114 @@ class TestJudgeAgreementCollections:
             agreement.agreement == 0.0
             for agreement in result.per_label_agreement.values()
         )
+
+    def test_pd_na_labels_rejected(self):
+        """Test that pd.NA labels are rejected instead of crashing."""
+        # pd.NA is the missing sentinel of the pandas string and nullable
+        # dtypes. It passes a None/NaN-only validation because it is
+        # hashable, and its equality has no truth value, so the agreement
+        # sum used to crash with a TypeError on identical inputs.
+        pd = pytest.importorskip("pandas")
+
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=pd.Series(["pass", pd.NA, "fail"], dtype="string"),
+                reference_labels=["pass", "pass", "fail"],
+            )
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=[1, 2, 1],
+                reference_labels=pd.Series([1, pd.NA, 1], dtype="Int64"),
+            )
+
+    def test_nat_labels_rejected(self):
+        """Test that NaT labels are rejected instead of silently scoring."""
+        # NaT is not equal to itself, so a NaT label could never register
+        # as agreement; identical sequences containing NaT used to return
+        # a corrupted kappa instead of raising.
+        pd = pytest.importorskip("pandas")
+
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=[pd.NaT, "pass", "fail"],
+                reference_labels=["pass", "pass", "fail"],
+            )
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=pd.Series(
+                    pd.to_datetime(["2024-01-01", None, "2024-01-02"])
+                ),
+                reference_labels=pd.Series(
+                    pd.to_datetime(["2024-01-01", "2024-01-03", "2024-01-02"])
+                ),
+            )
+
+    def test_numpy_nat_labels_rejected(self):
+        """Test that NumPy NaT labels are rejected in every unit form."""
+        np = pytest.importorskip("numpy")
+
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=np.array(
+                    ["2024-01-01", "NaT", "2024-01-02"], dtype="datetime64[ns]"
+                ),
+                reference_labels=np.array(
+                    ["2024-01-01", "2024-01-03", "2024-01-02"], dtype="datetime64[ns]"
+                ),
+            )
+        with pytest.raises(ValueError, match="missing"):
+            compute_judge_agreement(
+                judge_labels=[np.timedelta64("NaT", "ns"), "pass"],
+                reference_labels=["pass", "pass"],
+            )
+
+    def test_nan_in_other_numeric_types_rejected(self):
+        """Test that NaN is rejected in numeric types beyond float."""
+        # The previous check tested only the Python float type, so NaN
+        # arriving as a narrower or wider NumPy float, as a Decimal, or
+        # inside a complex value passed validation and silently corrupted
+        # the agreement statistics on identical inputs.
+        np = pytest.importorskip("numpy")
+
+        for nan_label in (
+            np.float32("nan"),
+            np.float16("nan"),
+            np.longdouble("nan"),
+            Decimal("NaN"),
+            complex(float("nan"), 0.0),
+            np.complex128(complex(float("nan"), 0.0)),
+        ):
+            with pytest.raises(ValueError, match="NaN"):
+                compute_judge_agreement(
+                    judge_labels=[nan_label, "pass"],
+                    reference_labels=[nan_label, "pass"],
+                )
+
+    def test_datetime_labels_are_scored(self):
+        """Test that genuine datetime labels remain valid labels."""
+        # Datetime values are hashable categorical labels under the
+        # metric's contract; only their missing form, NaT, is rejected.
+        pd = pytest.importorskip("pandas")
+
+        result = compute_judge_agreement(
+            judge_labels=pd.Series(
+                pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-01"])
+            ),
+            reference_labels=pd.Series(
+                pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-01"])
+            ),
+        )
+        assert result.kappa == 1.0
+
+    def test_missing_spelling_strings_are_labels(self):
+        """Test that the strings 'nan', '<NA>', and 'NaT' are labels."""
+        # A string spelling is indistinguishable from a genuine label a
+        # caller may legitimately use, and unlike the native sentinels it
+        # is equal to itself, so agreement on it is well defined. Only
+        # the native missing sentinels are rejected.
+        for spelling in ("nan", "<NA>", "NaT"):
+            result = compute_judge_agreement(
+                judge_labels=[spelling, "pass", spelling],
+                reference_labels=[spelling, "pass", spelling],
+            )
+            assert result.kappa == 1.0

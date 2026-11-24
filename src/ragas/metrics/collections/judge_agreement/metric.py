@@ -83,7 +83,8 @@ class JudgeAgreement(BaseMetric):
         Raises:
             ValueError: If the label sequences have different lengths, are
                 empty, are unordered containers such as sets, or contain
-                missing (None or NaN) or unhashable labels.
+                missing labels (None, NaN, pd.NA, or NaT) or unhashable
+                labels.
         """
         agreement = compute_judge_agreement(judge_labels, reference_labels)
         self.last_result = agreement

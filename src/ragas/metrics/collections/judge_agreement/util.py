@@ -4,6 +4,10 @@ import math
 import typing as t
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal
+
+import numpy as np
+import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -73,14 +77,58 @@ class JudgeAgreementResult:
         }
 
 
+def _is_nan_label(label: t.Hashable) -> bool:
+    """Return True for a NaN label in any numeric type that can arrive.
+
+    The check is scoped by type so legitimate labels are never affected.
+    It covers Python floats (including NumPy float64, a float subclass),
+    NumPy floating and complex scalars of every width, Python complex
+    values with a NaN component, and Decimal values, whose ``is_nan``
+    also covers signaling NaN.
+    """
+    if isinstance(label, float):
+        return math.isnan(label)
+    if isinstance(label, complex):
+        return math.isnan(label.real) or math.isnan(label.imag)
+    if isinstance(label, np.floating):
+        return bool(np.isnan(label))
+    if isinstance(label, np.complexfloating):
+        return bool(np.isnan(label.real) or np.isnan(label.imag))
+    if isinstance(label, Decimal):
+        return label.is_nan()
+    return False
+
+
+def _is_missing_label(label: t.Hashable) -> bool:
+    """Return True for a pandas or NumPy missing-value sentinel label.
+
+    Covers ``pd.NA``, ``pd.NaT``, and NumPy datetime64 or timedelta64
+    NaT values of every unit. These sentinels are hashable, so the
+    hashability check cannot catch them: ``pd.NA`` then crashes the
+    agreement sum because its equality has no truth value, and the NaT
+    forms compare unequal to themselves, so they silently corrupt the
+    agreement statistics instead of registering as agreement.
+    """
+    if label is pd.NA or label is pd.NaT:
+        return True
+    if isinstance(label, (np.datetime64, np.timedelta64)):
+        return bool(np.isnat(label))
+    return False
+
+
 def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hashable]:
     """Validate and copy an iterable of categorical labels.
 
     Lists and tuples are the expected inputs; other ordered non-string
     iterables of labels, such as NumPy arrays and pandas Series, are also
     accepted. Unordered containers such as sets are rejected because the
-    labels are paired by position, and NaN labels are rejected because NaN
-    is not equal to itself, so it could never register as agreement.
+    labels are paired by position, and missing labels are rejected in
+    every form the accepted containers can carry: None, NaN in any
+    numeric type or width, and the pandas and NumPy missing sentinels
+    pd.NA and NaT. A missing label could never register as agreement:
+    NaN and NaT are not equal to themselves, and pd.NA has no equality
+    truth value, so scoring one would crash or silently corrupt the
+    agreement statistics.
     """
     if isinstance(labels, (str, bytes, t.Mapping)):
         raise ValueError(f"{name} must be a sequence of categorical labels")
@@ -97,7 +145,11 @@ def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hash
     for label in validated:
         if label is None:
             raise ValueError(f"{name} must not contain None labels")
-        if isinstance(label, float) and math.isnan(label):
+        if _is_missing_label(label):
+            raise ValueError(
+                f"{name} must not contain missing labels such as pd.NA or NaT"
+            )
+        if _is_nan_label(label):
             raise ValueError(f"{name} must not contain NaN labels")
         try:
             hash(label)
@@ -125,8 +177,8 @@ def compute_judge_agreement(
 
     Raises:
         ValueError: If the sequences have different lengths, are empty, are
-            unordered containers such as sets, or contain missing (None or
-            NaN) or unhashable labels.
+            unordered containers such as sets, or contain missing labels
+            (None, NaN, pd.NA, or NaT) or unhashable labels.
 
     Note:
         Cohen's kappa is undefined when both raters use one identical label

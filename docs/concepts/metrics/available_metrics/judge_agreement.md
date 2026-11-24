@@ -83,7 +83,7 @@ The two label sequences must:
 
 - contain labels for the same items, in the same order;
 - have the same, non-zero length;
-- contain hashable labels and no missing values (`None` or `NaN`).
+- contain hashable labels and no missing values (`None`, `NaN`, `pd.NA`, or `NaT`).
 
 Lists and tuples are the expected inputs; other ordered iterables of labels, such as NumPy arrays and pandas Series, are also accepted. Unordered containers such as sets are not accepted, because the labels are paired by position.
 
