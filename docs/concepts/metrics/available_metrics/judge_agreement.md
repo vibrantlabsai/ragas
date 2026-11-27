@@ -65,7 +65,7 @@ $$
 \kappa = \frac{0.7 - 0.5}{1 - 0.5} = 0.4
 $$
 
-The structured result is available through `metric.last_result` after scoring. It includes observed agreement, expected agreement, the number of items, and per-label agreement. For a label, per-label agreement is the fraction of items labelled with that category by either rater for which both raters used the category. In the worked example, it is `4/7` for `pass` and `3/6 = 1/2` for `fail`.
+The structured result is available through `metric.last_result` after scoring. It includes observed agreement, expected agreement, the number of items, and agreement for each label. For a label, agreement for that label is the fraction of items labelled with that category by either rater for which both raters used the category. In the worked example, it is `4/7` for `pass` and `3/6 = 1/2` for `fail`.
 
 You can also call the underlying calculation directly:
 
@@ -82,11 +82,11 @@ print(agreement.per_label_agreement)
 The two label sequences must:
 
 - contain labels for the same items, in the same order;
-- have the same, non-zero length;
+- have the same length, and that length is not zero;
 - contain hashable labels and no missing values (`None`, `NaN`, `pd.NA`, or `NaT`).
 
 Lists and tuples are the expected inputs; other ordered iterables of labels, such as NumPy arrays and pandas Series, are also accepted. Unordered containers such as sets are not accepted, because the labels are paired by position.
 
 Labels can be strings, numbers, booleans, or other hashable categorical values. This metric implements the unweighted form of Cohen's kappa for nominal categories; it does not treat nearby numeric scores as partial agreement.
 
-When both raters use one identical label for every item, chance-expected agreement is 1 and Cohen's kappa is mathematically undefined. `JudgeAgreement` uses the disclosed convention of returning `1.0` for that case because observed agreement is perfect.
+When both raters use one identical label for every item, agreement expected by chance is 1 and Cohen's kappa is mathematically undefined. `JudgeAgreement` uses the disclosed convention of returning `1.0` for that case because observed agreement is perfect.

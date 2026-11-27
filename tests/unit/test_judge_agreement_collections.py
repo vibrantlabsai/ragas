@@ -67,20 +67,20 @@ class TestJudgeAgreementCollections:
         assert result.kappa == pytest.approx(-1.0)
 
     def test_single_label_convention(self):
-        """Test the disclosed convention for the undefined single-label case."""
+        """Test the disclosed convention for the undefined case where only one label is used."""
         result = compute_judge_agreement(
             judge_labels=["pass", "pass", "pass"],
             reference_labels=["pass", "pass", "pass"],
         )
 
         # Expected agreement is 1, making the kappa denominator zero.
-        # JudgeAgreement defines this perfect-agreement case as 1.0.
+        # JudgeAgreement defines this perfect agreement case as 1.0.
         assert result.observed_agreement == 1.0
         assert result.expected_agreement == 1.0
         assert result.kappa == 1.0
 
     def test_hand_computed_worked_example(self):
-        """Test a ten-item example calculated independently by hand."""
+        """Test an example with ten items calculated independently by hand."""
         judge_labels = [
             "pass",
             "pass",
@@ -245,12 +245,12 @@ class TestJudgeAgreementCollections:
             reference_labels=pd.Series(reference_labels),
         )
 
-        # Same hand-computed worked example as above: kappa = 0.4.
+        # Same worked example computed by hand as above: kappa = 0.4.
         assert from_array.kappa == pytest.approx(0.4)
         assert from_series.kappa == pytest.approx(0.4)
 
     def test_sklearn_cross_check_when_available(self):
-        """Cross-check the worked example with scikit-learn when installed."""
+        """Compare the worked example with scikit-learn when installed."""
         cohen_kappa_score = pytest.importorskip(
             "sklearn.metrics", reason="scikit-learn is not installed"
         ).cohen_kappa_score
@@ -345,7 +345,7 @@ class TestJudgeAgreementCollections:
         )
 
         # The raters never agree, and because no label is used by both
-        # raters, chance-expected agreement is also 0, so kappa is 0.
+        # raters, agreement expected by chance is also 0, so kappa is 0.
         assert result.observed_agreement == 0.0
         assert result.expected_agreement == 0.0
         assert result.kappa == 0.0
@@ -358,7 +358,8 @@ class TestJudgeAgreementCollections:
     def test_pd_na_labels_rejected(self):
         """Test that pd.NA labels are rejected instead of crashing."""
         # pd.NA is the missing sentinel of the pandas string and nullable
-        # dtypes. It passes a None/NaN-only validation because it is
+        # dtypes. It passes a validation that checks only for None and
+        # NaN because it is
         # hashable, and its equality has no truth value, so the agreement
         # sum used to crash with a TypeError on identical inputs.
         pd = pytest.importorskip("pandas")

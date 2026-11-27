@@ -51,7 +51,7 @@ class JudgeAgreementResult:
             distributions if the labels were assigned independently.
         num_items: Number of paired labels.
         labels: Labels used by the judge, the reference, or both, in
-            first-seen order.
+            order in which they are first seen.
         per_label_agreement: Agreement statistics keyed by label.
     """
 
@@ -100,7 +100,7 @@ def _is_nan_label(label: t.Hashable) -> bool:
 
 
 def _is_missing_label(label: t.Hashable) -> bool:
-    """Return True for a pandas or NumPy missing-value sentinel label.
+    """Return True for a pandas or NumPy sentinel label that marks a missing value.
 
     Covers ``pd.NA``, ``pd.NaT``, and NumPy datetime64 or timedelta64
     NaT values of every unit. These sentinels are hashable, so the
@@ -119,9 +119,9 @@ def _is_missing_label(label: t.Hashable) -> bool:
 def _validate_labels(labels: t.Iterable[t.Hashable], name: str) -> t.List[t.Hashable]:
     """Validate and copy an iterable of categorical labels.
 
-    Lists and tuples are the expected inputs; other ordered non-string
-    iterables of labels, such as NumPy arrays and pandas Series, are also
-    accepted. Unordered containers such as sets are rejected because the
+    Lists and tuples are the expected inputs; other ordered iterables
+    of labels that are not strings, such as NumPy arrays and pandas
+    Series, are also accepted. Unordered containers such as sets are rejected because the
     labels are paired by position, and missing labels are rejected in
     every form the accepted containers can carry: None, NaN in any
     numeric type or width, and the pandas and NumPy missing sentinels
@@ -173,7 +173,7 @@ def compute_judge_agreement(
 
     Returns:
         A :class:`JudgeAgreementResult` containing Cohen's kappa, observed
-        and chance-expected agreement, and per-label agreement.
+        and agreement expected by chance, and agreement for each label.
 
     Raises:
         ValueError: If the sequences have different lengths, are empty, are
@@ -182,7 +182,7 @@ def compute_judge_agreement(
 
     Note:
         Cohen's kappa is undefined when both raters use one identical label
-        for every item because chance-expected agreement is 1. This function
+        for every item because agreement expected by chance is 1. This function
         follows the convention of returning ``1.0`` for that case because the
         observed agreement is also perfect.
     """

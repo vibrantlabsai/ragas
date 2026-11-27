@@ -14,7 +14,7 @@ class JudgeAgreement(BaseMetric):
 
     The metric calculates Cohen's kappa over paired labels for the same
     items. It is deterministic and does not call an LLM: the judge labels are
-    supplied by the caller, as are the human or second-judge reference labels.
+    supplied by the caller, as are the human or second judge reference labels.
 
     Cohen's kappa is ``(observed_agreement - expected_agreement) /
     (1 - expected_agreement)``. A value of 1 indicates perfect agreement,
@@ -23,8 +23,8 @@ class JudgeAgreement(BaseMetric):
     chance baseline.
 
     The complete result from the most recent calculation is available as
-    ``last_result``. It includes observed agreement, chance-expected
-    agreement, and per-label agreement in addition to kappa.
+    ``last_result``. It includes observed agreement, agreement
+    expected by chance, and agreement for each label in addition to kappa.
 
     Usage:
         >>> from ragas.metrics.collections import JudgeAgreement
@@ -77,7 +77,7 @@ class JudgeAgreement(BaseMetric):
 
         Returns:
             MetricResult whose value is Cohen's kappa. The result's reason
-            summarizes observed and chance-expected agreement; complete
+            summarizes observed agreement and agreement expected by chance; complete
             statistics are stored on ``last_result``.
 
         Raises:
@@ -94,7 +94,7 @@ class JudgeAgreement(BaseMetric):
             reason=(
                 f"Cohen's kappa is {agreement.kappa:.3f} over "
                 f"{agreement.num_items} items (observed agreement "
-                f"{agreement.observed_agreement:.1%}; chance-expected "
-                f"agreement {agreement.expected_agreement:.1%})."
+                f"{agreement.observed_agreement:.1%}; agreement expected "
+                f"by chance {agreement.expected_agreement:.1%})."
             ),
         )
