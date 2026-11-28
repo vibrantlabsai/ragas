@@ -1,3 +1,5 @@
+import copy
+import pickle
 import typing as t
 from dataclasses import dataclass, field
 
@@ -338,3 +340,45 @@ def test_metric_prompt_conversion():
 
     # After __post_init__, prompt should be converted to Prompt object
     assert hasattr(metric.prompt, "format")
+
+
+def test_metric_result_copy_and_pickle():
+    """Test that MetricResult can be copied, deepcopied, and pickled without RecursionError."""
+    result = MetricResult(
+        value=0.5, reason="ok", traces={"input": "test", "output": "pass"}
+    )
+
+    # Test copy.copy
+    copied = copy.copy(result)
+    assert copied.value == 0.5
+    assert copied.reason == "ok"
+    assert copied.traces == {"input": "test", "output": "pass"}
+
+    # Test copy.deepcopy
+    deep_copied = copy.deepcopy(result)
+    assert deep_copied.value == 0.5
+    assert deep_copied.reason == "ok"
+    assert deep_copied.traces == {"input": "test", "output": "pass"}
+
+    # Test pickle round-trip
+    pickled = pickle.loads(pickle.dumps(result))
+    assert pickled.value == 0.5
+    assert pickled.reason == "ok"
+    assert pickled.traces == {"input": "test", "output": "pass"}
+
+
+def test_metric_result_attribute_delegation():
+    """Test that attribute delegation still functions properly."""
+    # String method delegation
+    str_result = MetricResult(value="hello world", reason="greeting")
+    assert str_result.upper().value == "HELLO WORLD"
+    assert str_result.upper().reason == "greeting"
+    assert str_result.startswith("hello") is True
+
+    # Ranking (list) method delegation
+    list_result = MetricResult(value=[3, 1, 2], reason="ranked")
+    assert list_result.count(1) == 1
+
+    # Attribute error for non-existent attribute
+    with pytest.raises(AttributeError):
+        _ = str_result.non_existent_attribute
