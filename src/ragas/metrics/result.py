@@ -159,6 +159,8 @@ class MetricResult:
         This allows calling string methods on discrete results,
         numeric methods on numeric results, and list methods on ranking results.
         """
+        if name.startswith("__") or "_value" not in self.__dict__:
+            raise AttributeError(f"{type(self).__name__} has no attribute '{name}'")
         if hasattr(self._value, name):
             attr = getattr(self._value, name)
             if callable(attr):
