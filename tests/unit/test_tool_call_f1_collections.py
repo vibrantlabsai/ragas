@@ -238,7 +238,62 @@ class TestToolCallF1Collections:
             user_input=user_input,
             reference_tool_calls=ref_tool_calls,
         )
-        # Sets will deduplicate, so TP=1, FP=0, FN=0 -> F1=1.0
+        # The repeated call is an extra call: TP=1, FP=1, FN=0
+        # Precision=1/2, Recall=1/1, F1=2/3
+        assert result.value == pytest.approx(0.6667)
+
+    @pytest.mark.asyncio
+    async def test_repeated_call_across_turns_counts_as_extra(self, tool_call_f1):
+        """An agent that repeats a side-effecting call in a later turn is penalised."""
+        send = ToolCall(name="send_email", args={"to": "a@example.com"})
+
+        user_input = [
+            HumanMessage(content="Send the report"),
+            AIMessage(content="Sending", tool_calls=[send]),
+            HumanMessage(content="Thanks"),
+            AIMessage(content="Sending again", tool_calls=[send]),
+            AIMessage(content="And again", tool_calls=[send]),
+        ]
+
+        result = await tool_call_f1.ascore(
+            user_input=user_input,
+            reference_tool_calls=[send],
+        )
+        # TP=1, FP=2, FN=0 -> Precision=1/3, Recall=1, F1=0.5
+        assert result.value == pytest.approx(0.5)
+
+    @pytest.mark.asyncio
+    async def test_duplicate_tool_calls_in_reference(self, tool_call_f1):
+        """A call expected twice but made once is a missed call."""
+        lookup = ToolCall(name="WeatherForecast", args={"location": "Paris"})
+
+        user_input = [
+            HumanMessage(content="Weather now and again in an hour"),
+            AIMessage(content="Checking", tool_calls=[lookup]),
+        ]
+
+        result = await tool_call_f1.ascore(
+            user_input=user_input,
+            reference_tool_calls=[lookup, lookup],
+        )
+        # TP=1, FP=0, FN=1 -> Precision=1, Recall=1/2, F1=2/3
+        assert result.value == pytest.approx(0.6667)
+
+    @pytest.mark.asyncio
+    async def test_duplicates_matching_reference_score_full(self, tool_call_f1):
+        """Repeated calls that the reference also repeats are a perfect match."""
+        lookup = ToolCall(name="WeatherForecast", args={"location": "Paris"})
+        uv = ToolCall(name="UVIndex", args={"location": "Paris"})
+
+        user_input = [
+            HumanMessage(content="Weather twice and UV once"),
+            AIMessage(content="Checking", tool_calls=[lookup, uv, lookup]),
+        ]
+
+        result = await tool_call_f1.ascore(
+            user_input=user_input,
+            reference_tool_calls=[lookup, lookup, uv],
+        )
         assert result.value == 1.0
 
     @pytest.mark.asyncio

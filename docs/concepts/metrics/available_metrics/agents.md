@@ -335,7 +335,7 @@ metric.arg_comparison_metric = NonLLMStringSimilarity()
 
 ### Formula
 
-ToolCallF1 is based on classic IR metrics.  It uses unordered matching: the order in which the tools are called does not impact the result, only the presence and correctness of tool names and parameters are considered.
+ToolCallF1 is based on classic IR metrics.  It uses unordered matching: the order in which the tools are called does not impact the result, only the presence and correctness of tool names and parameters are considered. Repeated calls are counted: if the agent makes the same call (same name and parameters) more times than the reference expects, each extra call is counted as an extra tool call, and if it makes it fewer times, each missing call is counted as an expected call that was not made.
 
 $$
 \text{Precision} = \frac{\text{tool calls that match both name and parameters}}{\text{tool calls that match both name and parameters} + \text{extra tool calls that were not expected}}
