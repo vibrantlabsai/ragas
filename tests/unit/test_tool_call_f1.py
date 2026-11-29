@@ -60,3 +60,25 @@ async def test_tool_call_f1_extra_call():
     sample = make_sample(expected, predicted)
     score = await metric._multi_turn_ascore(sample)
     assert round(score, 2) == 0.67
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_repeated_call_is_extra():
+    expected = [ToolCall(name="WeatherForecast", args={"location": "Paris"})]
+    predicted = [
+        ToolCall(name="WeatherForecast", args={"location": "Paris"}),
+        ToolCall(name="WeatherForecast", args={"location": "Paris"}),
+    ]
+    sample = make_sample(expected, predicted)
+    score = await metric._multi_turn_ascore(sample)
+    # TP=1, FP=1, FN=0 -> F1=2/3
+    assert score == pytest.approx(0.6667)
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_expected_twice_called_once():
+    call = ToolCall(name="WeatherForecast", args={"location": "Paris"})
+    sample = make_sample([call, call], [call])
+    score = await metric._multi_turn_ascore(sample)
+    # TP=1, FP=0, FN=1 -> F1=2/3
+    assert score == pytest.approx(0.6667)

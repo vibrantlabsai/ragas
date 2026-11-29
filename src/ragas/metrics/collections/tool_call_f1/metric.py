@@ -1,6 +1,7 @@
 """Tool Call F1 metric - Modern collections implementation."""
 
 import typing as t
+from collections import Counter
 
 from ragas.messages import AIMessage
 from ragas.metrics.collections.base import BaseMetric
@@ -17,8 +18,9 @@ class ToolCallF1(BaseMetric):
     Modern implementation of Tool Call F1 metric.
 
     Measures the F1 score between predicted and reference tool calls. This metric
-    treats tool calls as a set, comparing the exact match of tool names and their
-    arguments using set-based precision and recall.
+    treats tool calls as a multiset, comparing the exact match of tool names and
+    their arguments. Repeated calls are counted, so calling a tool more often than
+    the reference expects lowers precision, and calling it less often lowers recall.
 
     The F1 score is calculated as:
     - Precision = TP / (TP + FP) where TP = true positives, FP = false positives
@@ -87,22 +89,22 @@ class ToolCallF1(BaseMetric):
         if not isinstance(reference_tool_calls, list):
             raise ValueError("reference_tool_calls must be a list")
 
-        # Convert reference tool calls to set
-        expected: t.Set[t.Tuple[str, t.FrozenSet]] = set()
-        for call in reference_tool_calls:
-            expected.add(tool_call_to_hashable(call))
+        # Count reference and predicted tool calls as multisets so that a call
+        # repeated more often than expected is a false positive, and a call
+        # expected more often than it was made is a false negative.
+        expected: t.Counter[t.Tuple[str, t.FrozenSet]] = Counter(
+            tool_call_to_hashable(call) for call in reference_tool_calls
+        )
 
-        # Extract and convert predicted tool calls to set
-        actual: t.Set[t.Tuple[str, t.FrozenSet]] = set()
+        actual: t.Counter[t.Tuple[str, t.FrozenSet]] = Counter()
         for msg in user_input:
             if isinstance(msg, AIMessage) and msg.tool_calls is not None:
                 for call in msg.tool_calls:
-                    actual.add(tool_call_to_hashable(call))
+                    actual[tool_call_to_hashable(call)] += 1
 
-        # Calculate set-based metrics
-        true_positives = len(actual & expected)
-        false_positives = len(actual - expected)
-        false_negatives = len(expected - actual)
+        true_positives = sum((actual & expected).values())
+        false_positives = sum((actual - expected).values())
+        false_negatives = sum((expected - actual).values())
 
         # Calculate F1 score
         f1_score = calculate_f1_score(true_positives, false_positives, false_negatives)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import typing as t
+from collections import Counter
 from dataclasses import dataclass, field
 
 from ragas.dataset_schema import MultiTurnSample
@@ -42,20 +43,21 @@ class ToolCallF1(MultiTurnMetric):
     async def _multi_turn_ascore(
         self, sample: MultiTurnSample, callbacks: t.Optional[Callbacks] = None
     ) -> float:
-        expected: set[tuple[str, frozenset]] = set()
+        # Multisets: repeated calls count, so over- and under-calling are scored.
+        expected: t.Counter[tuple[str, frozenset]] = Counter()
         if sample.reference_tool_calls:
             for call in sample.reference_tool_calls:
-                expected.add((call.name, _make_hashable(call.args)))
+                expected[(call.name, _make_hashable(call.args))] += 1
 
-        actual: set[tuple[str, frozenset]] = set()
+        actual: t.Counter[tuple[str, frozenset]] = Counter()
         for msg in sample.user_input:
             if isinstance(msg, AIMessage) and msg.tool_calls is not None:
                 for call in msg.tool_calls:
-                    actual.add((call.name, _make_hashable(call.args)))
+                    actual[(call.name, _make_hashable(call.args))] += 1
 
-        tp = len(actual & expected)
-        fp = len(actual - expected)
-        fn = len(expected - actual)
+        tp = sum((actual & expected).values())
+        fp = sum((actual - expected).values())
+        fn = sum((expected - actual).values())
 
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
