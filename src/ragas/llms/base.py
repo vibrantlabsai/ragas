@@ -229,16 +229,25 @@ class LangchainLLMWrapper(BaseRagasLLM):
                 finish_reason = metadata.get("finish_reason")
                 stop_reason = metadata.get("stop_reason")
 
-                if normalized is not None:
-                    is_finished_list.append(normalized in ["stop", "STOP"])
-
-                # Either key, not whichever is seen first. langchain-anthropic
-                # sets both to "end_turn", so an if/elif that consulted
-                # finish_reason alone never reached the stop_reason check and
-                # reported every completed Anthropic generation as unfinished.
-                elif finish_reason is not None or stop_reason is not None:
+                # Any key that says finished, not whichever is seen first.
+                # langchain-anthropic sets finish_reason and stop_reason both to
+                # "end_turn", so an if/elif that consulted finish_reason alone
+                # never reached the stop_reason check and reported every
+                # completed Anthropic generation as unfinished.
+                #
+                # normalized participates in the same OR rather than overriding.
+                # Letting it win re-created the original bug for a different
+                # shape: langchain-core maps a finished tool call to
+                # "tool_call", so finish_reason="stop" with
+                # normalized_finish_reason="tool_call" read as unfinished.
+                if (
+                    normalized is not None
+                    or finish_reason is not None
+                    or stop_reason is not None
+                ):
                     is_finished_list.append(
-                        finish_reason in ["stop", "STOP", "MAX_TOKENS", "eos_token"]
+                        normalized in ["stop", "STOP"]
+                        or finish_reason in ["stop", "STOP", "MAX_TOKENS", "eos_token"]
                         or stop_reason
                         in ["end_turn", "stop", "STOP", "MAX_TOKENS", "eos_token"]
                     )

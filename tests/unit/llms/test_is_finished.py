@@ -70,10 +70,32 @@ def test_existing_providers_still_finish(finish_reason):
         {"finish_reason": "max_tokens", "stop_reason": "max_tokens"},
         {"finish_reason": "end_turn", "normalized_finish_reason": "length"},
     ],
-    ids=["openai_length", "anthropic_truncated", "normalized_overrides"],
+    ids=["openai_length", "anthropic_truncated", "normalized_length"],
 )
 def test_truncation_is_still_not_finished(metadata):
     assert _wrapper().is_finished(_from_metadata(**metadata)) is False
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        # langchain-core labels a finished tool call "tool_call", not "stop".
+        {"finish_reason": "stop", "normalized_finish_reason": "tool_call"},
+        {"finish_reason": "stop", "normalized_finish_reason": "refusal"},
+        {"finish_reason": "STOP", "normalized_finish_reason": "other"},
+        {"finish_reason": "eos_token", "normalized_finish_reason": "other"},
+    ],
+    ids=["tool_call", "refusal", "other", "eos_token_with_other"],
+)
+def test_normalized_does_not_veto_a_raw_key_that_finished(metadata):
+    """The first version of this fix read normalized first and returned on it.
+
+    That re-created #3146 in a different shape: langchain-core maps several
+    finished outcomes to a label that is not "stop", so a generation whose raw
+    finish_reason said "stop" was reported as truncated. All four of these
+    return False if normalized is consulted alone.
+    """
+    assert _wrapper().is_finished(_from_metadata(**metadata)) is True
 
 
 def test_metadata_without_any_reason_defaults_to_finished():
