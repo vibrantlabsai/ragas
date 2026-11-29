@@ -187,9 +187,13 @@ class SummarizationScore(MetricWithLLM, SingleTurnMetric):
         return self._compute_score(scores)
 
     def _compute_score(self, scores) -> float:
+        # Without a conciseness score, QA is the whole score: coeff only
+        # weights the two components when both are measured.
+        if "conciseness_score" not in scores:
+            return scores["qa_score"]
         return (
             scores["qa_score"] * (1 - self.coeff)
-            + scores.get("conciseness_score", 0) * self.coeff
+            + scores["conciseness_score"] * self.coeff
         )
 
     def _compute_qa_score(self, answers: t.List[str]) -> float:
