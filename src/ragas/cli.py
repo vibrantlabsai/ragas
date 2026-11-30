@@ -51,6 +51,27 @@ def warning(text: str) -> None:
     console.print(text, style="yellow")
 
 
+class _NotMeasuredType:
+    """Sentinel distinguishing an unmeasured metric from a measured zero score."""
+
+    def __repr__(self) -> str:
+        return "NOT_MEASURED"
+
+
+NOT_MEASURED = _NotMeasuredType()
+
+
+def _is_measured(value: Any) -> bool:
+    """Return True when a metric value was measured rather than missing/None."""
+    return value is not NOT_MEASURED and value is not None
+
+
+def _extract_score(metric_entry: Dict[str, Any]) -> Any:
+    """Extract a metric's score, returning NOT_MEASURED when absent or None."""
+    score = metric_entry.get("score", NOT_MEASURED)
+    return NOT_MEASURED if score is None else score
+
+
 def create_numerical_metrics_table(
     metrics_data: Dict[str, Dict], has_baseline: bool = False
 ) -> Table:
@@ -67,33 +88,44 @@ def create_numerical_metrics_table(
         table.add_column("Gate", justify="center")
 
     for metric_name, values in metrics_data.items():
-        current_value = values["current"]
+        current_value = values.get("current", NOT_MEASURED)
+        current_str = f"{current_value:.3f}" if _is_measured(current_value) else "N/A"
 
         if has_baseline:
-            baseline_value = values["baseline"]
-            delta = current_value - baseline_value
-
-            is_improvement = delta > 0
-            # Format delta with arrow and color
-            arrow = "▲" if delta > 0 else "▼"
-            delta_str = f"{arrow}{abs(delta):.3f}"
-            delta_color = "green" if is_improvement else "red"
-
-            # Determine if test passes (allow small regression)
-            passed = is_improvement or abs(delta) < 0.01
-            gate_str = (
-                Text("pass", style="green") if passed else Text("fail", style="red")
+            baseline_value = values.get("baseline", NOT_MEASURED)
+            baseline_str = (
+                f"{baseline_value:.3f}" if _is_measured(baseline_value) else "N/A"
             )
+
+            if _is_measured(current_value) and _is_measured(baseline_value):
+                delta = current_value - baseline_value
+
+                is_improvement = delta > 0
+                # Format delta with arrow and color
+                arrow = "▲" if delta > 0 else "▼"
+                delta_str = Text(
+                    f"{arrow}{abs(delta):.3f}",
+                    style="green" if is_improvement else "red",
+                )
+
+                # Determine if test passes (allow small regression)
+                passed = is_improvement or abs(delta) < 0.01
+                gate_str = (
+                    Text("pass", style="green") if passed else Text("fail", style="red")
+                )
+            else:
+                delta_str = Text("N/A", style="dim")
+                gate_str = Text("n/a", style="dim")
 
             table.add_row(
                 metric_name.replace("_", " "),
-                f"{current_value:.3f}",
-                f"{baseline_value:.3f}",
-                Text(delta_str, style=delta_color),
+                current_str,
+                baseline_str,
+                delta_str,
                 gate_str,
             )
         else:
-            table.add_row(metric_name.replace("_", " "), f"{current_value:.3f}")
+            table.add_row(metric_name.replace("_", " "), current_str)
 
     return table
 
@@ -114,25 +146,48 @@ def create_categorical_metrics_table(
         table.add_column("Delta", justify="right")
 
     for metric_name, values in metrics_data.items():
-        current_value = values["current"]
+        current_value = values.get("current", NOT_MEASURED)
 
         if has_baseline:
-            baseline_value = values["baseline"]
+            baseline_value = values.get("baseline", NOT_MEASURED)
+            current_measured = _is_measured(current_value) and isinstance(
+                current_value, dict
+            )
+            baseline_measured = _is_measured(baseline_value) and isinstance(
+                baseline_value, dict
+            )
+            current_dict = current_value if current_measured else {}
+            baseline_dict = baseline_value if baseline_measured else {}
 
             # Get all unique categories
-            all_categories = set(current_value.keys()) | set(baseline_value.keys())
+            all_categories = set(current_dict.keys()) | set(baseline_dict.keys())
+
+            if not all_categories:
+                table.add_row(
+                    metric_name.replace("_", " "),
+                    "N/A",
+                    "0" if current_measured else "N/A",
+                    "0" if baseline_measured else "N/A",
+                    Text("N/A", style="dim"),
+                )
+                continue
 
             for i, category in enumerate(sorted(all_categories)):
-                current_count = current_value.get(category, 0)
-                baseline_count = baseline_value.get(category, 0)
-                delta = current_count - baseline_count
+                current_count = current_dict.get(category, 0)
+                baseline_count = baseline_dict.get(category, 0)
+                current_disp = str(current_count) if current_measured else "N/A"
+                baseline_disp = str(baseline_count) if baseline_measured else "N/A"
 
-                if delta > 0:
-                    delta_str = Text(f"▲{delta}", style="green")
-                elif delta < 0:
-                    delta_str = Text(f"▼{abs(delta)}", style="red")
+                if current_measured and baseline_measured:
+                    delta = current_count - baseline_count
+                    if delta > 0:
+                        delta_str = Text(f"▲{delta}", style="green")
+                    elif delta < 0:
+                        delta_str = Text(f"▼{abs(delta)}", style="red")
+                    else:
+                        delta_str = Text("→", style="dim")
                 else:
-                    delta_str = Text("→", style="dim")
+                    delta_str = Text("N/A", style="dim")
 
                 # Only show metric name on first row for this metric
                 metric_display = metric_name.replace("_", " ") if i == 0 else ""
@@ -140,22 +195,25 @@ def create_categorical_metrics_table(
                 table.add_row(
                     metric_display,
                     category,
-                    str(current_count),
-                    str(baseline_count),
+                    current_disp,
+                    baseline_disp,
                     delta_str,
                 )
         else:
             # Sort by count (descending) for better readability
-            if current_value:
-                sorted_items = sorted(
-                    current_value.items(), key=lambda x: x[1], reverse=True
-                )
-                for i, (category, count) in enumerate(sorted_items):
-                    # Only show metric name on first row for this metric
-                    metric_display = metric_name.replace("_", " ") if i == 0 else ""
-                    table.add_row(metric_display, category, str(count))
+            if _is_measured(current_value) and isinstance(current_value, dict):
+                if current_value:
+                    sorted_items = sorted(
+                        current_value.items(), key=lambda x: x[1], reverse=True
+                    )
+                    for i, (category, count) in enumerate(sorted_items):
+                        # Only show metric name on first row for this metric
+                        metric_display = metric_name.replace("_", " ") if i == 0 else ""
+                        table.add_row(metric_display, category, str(count))
+                else:
+                    table.add_row(metric_name.replace("_", " "), "N/A", "0")
             else:
-                table.add_row(metric_name.replace("_", " "), "N/A", "0")
+                table.add_row(metric_name.replace("_", " "), "N/A", "N/A")
 
     return table
 
@@ -177,7 +235,7 @@ def calculate_aggregated_metrics(metrics_data: Dict[str, list]) -> Dict[str, Dic
         # Remove None values
         scores = [score for score in scores if score is not None]
         if not scores:
-            avg_score = 0
+            avg_score: Any = NOT_MEASURED
         elif isinstance(scores[0], (int, float)):
             # Numeric metric - calculate average
             avg_score = sum(scores) / len(scores)
@@ -195,28 +253,35 @@ def separate_metrics_by_type(
     numeric_metrics = {}
     categorical_metrics = {}
 
-    for metric_name, current_metric in current_metrics.items():
-        current_value = current_metric.get("score", 0)
+    if baseline_metrics:
+        metric_names = list(
+            dict.fromkeys([*current_metrics.keys(), *baseline_metrics.keys()])
+        )
+        for metric_name in metric_names:
+            current_value = (
+                _extract_score(current_metrics[metric_name])
+                if metric_name in current_metrics
+                else NOT_MEASURED
+            )
+            baseline_value = (
+                _extract_score(baseline_metrics[metric_name])
+                if metric_name in baseline_metrics
+                else NOT_MEASURED
+            )
 
-        if baseline_metrics and metric_name in baseline_metrics:
-            baseline_value = baseline_metrics[metric_name].get("score", 0)
-
-            if isinstance(current_value, dict) and isinstance(baseline_value, dict):
-                categorical_metrics[metric_name] = {
-                    "current": current_value,
-                    "baseline": baseline_value,
-                }
+            entry = {"current": current_value, "baseline": baseline_value}
+            if isinstance(current_value, dict) or isinstance(baseline_value, dict):
+                categorical_metrics[metric_name] = entry
             else:
-                numeric_metrics[metric_name] = {
-                    "current": current_value,
-                    "baseline": baseline_value,
-                }
-        else:
-            # No baseline comparison
+                numeric_metrics[metric_name] = entry
+    else:
+        for metric_name, current_metric in current_metrics.items():
+            current_value = _extract_score(current_metric)
+            entry = {"current": current_value}
             if isinstance(current_value, dict):
-                categorical_metrics[metric_name] = {"current": current_value}
+                categorical_metrics[metric_name] = entry
             else:
-                numeric_metrics[metric_name] = {"current": current_value}
+                numeric_metrics[metric_name] = entry
 
     return numeric_metrics, categorical_metrics
 
