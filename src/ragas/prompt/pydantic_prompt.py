@@ -11,7 +11,7 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompt_values import StringPromptValue as PromptValue
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ragas._analytics import PromptUsageEvent, track
 from ragas._version import __version__
@@ -328,10 +328,16 @@ class PydanticPrompt(BasePrompt, t.Generic[InputModel, OutputModel]):
                     )
                 processed_output = self.process_output(answer, data)  # type: ignore
                 output_models.append(processed_output)
-            except RagasOutputParserException as e:
+            except (
+                RagasOutputParserException,
+                ValidationError,
+                OutputParserException,
+            ) as e:
                 prompt_rm.on_chain_error(error=e)
                 logger.error("Prompt %s failed to parse output: %s", self.name, e)
-                raise e
+                if isinstance(e, RagasOutputParserException):
+                    raise
+                raise RagasOutputParserException() from e
 
         prompt_rm.on_chain_end({"output": output_models})
 

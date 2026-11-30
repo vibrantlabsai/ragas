@@ -1,14 +1,19 @@
 import copy
 import typing as t
+from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.exceptions import OutputParserException
+from langchain_core.language_models import FakeListLLM
 from langchain_core.outputs import Generation, LLMResult
 from langchain_core.prompt_values import StringPromptValue
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
+from ragas.exceptions import RagasOutputParserException
 from ragas.llms.base import BaseRagasLLM
-from ragas.prompt import StringIO, StringPrompt
+from ragas.prompt import ImageTextPrompt, PydanticPrompt, StringIO, StringPrompt
 from ragas.run_config import RunConfig
 
 
@@ -213,9 +218,6 @@ def test_prompt_class_attributes():
 
 @pytest.mark.asyncio
 async def test_prompt_parse_retry():
-    from ragas.exceptions import RagasOutputParserException
-    from ragas.prompt import PydanticPrompt, StringIO
-
     class OutputModel(BaseModel):
         example: str
 
@@ -226,11 +228,94 @@ async def test_prompt_parse_retry():
 
     echo_llm = EchoLLM(run_config=RunConfig())
     prompt = Prompt()
+    recorder = RootChainEvents()
     with pytest.raises(RagasOutputParserException):
         await prompt.generate(
             data=StringIO(text="this prompt will be echoed back as invalid JSON"),
             llm=echo_llm,
+            callbacks=[recorder],
         )
+    assert recorder.events == ["start", "error"]
+
+
+class RootChainEvents(BaseCallbackHandler):
+    """Records start/end/error events of the top-level chain run only."""
+
+    def __init__(self):
+        self.events: t.List[str] = []
+
+    def on_chain_start(self, serialized, inputs, *, parent_run_id=None, **kwargs):
+        if parent_run_id is None:
+            self.events.append("start")
+
+    def on_chain_end(self, outputs, *, parent_run_id=None, **kwargs):
+        if parent_run_id is None:
+            self.events.append("end")
+
+    def on_chain_error(self, error, *, parent_run_id=None, **kwargs):
+        if parent_run_id is None:
+            self.events.append("error")
+
+
+@dataclass
+class FixedResponseLLM(BaseRagasLLM):
+    text: str = ""
+
+    def generate_text(self, *args, **kwargs) -> LLMResult:  # type: ignore
+        return LLMResult(generations=[[Generation(text=self.text)]])
+
+    async def agenerate_text(self, *args, **kwargs) -> LLMResult:  # type: ignore
+        return LLMResult(generations=[[Generation(text=self.text)]])
+
+    def is_finished(self, response: LLMResult) -> bool:
+        return True
+
+
+class ExampleInput(StringIO):
+    def to_string_list(self) -> t.List[str]:
+        return [self.text]
+
+
+class ExampleOutput(BaseModel):
+    example: str
+
+
+class ExampleTextPrompt(PydanticPrompt[ExampleInput, ExampleOutput]):
+    instruction = "Return an example."
+    input_model = ExampleInput
+    output_model = ExampleOutput
+
+
+class ExampleImageTextPrompt(ImageTextPrompt[ExampleInput, ExampleOutput]):
+    instruction = "Return an example."
+    input_model = ExampleInput
+    output_model = ExampleOutput
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prompt_cls", [ExampleTextPrompt, ExampleImageTextPrompt])
+@pytest.mark.parametrize(
+    "llm, cause_type",
+    [
+        # LangChain path: model_validate_json raises pydantic.ValidationError
+        pytest.param(FakeListLLM(responses=["not json"]), ValidationError, id="lc"),
+        # Ragas LLM path: the fixed output from the retry prompt is still not
+        # valid JSON, so PydanticOutputParser raises OutputParserException
+        pytest.param(
+            FixedResponseLLM(text='{"text": "still not json"}'),
+            OutputParserException,
+            id="retry",
+        ),
+    ],
+)
+async def test_generate_multiple_wraps_parse_errors(prompt_cls, llm, cause_type):
+    recorder = RootChainEvents()
+    with pytest.raises(RagasOutputParserException) as exc_info:
+        await prompt_cls().generate_multiple(
+            llm=llm, data=ExampleInput(text="hi"), callbacks=[recorder]
+        )
+    assert isinstance(exc_info.value.__cause__, cause_type)
+    assert recorder.events == ["start", "error"]
 
 
 def cosine_similarity(v1: t.List[float], v2: t.List[float]) -> float:
