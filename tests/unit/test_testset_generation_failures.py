@@ -50,3 +50,37 @@ def test_generate_handles_failed_jobs(failure_stage, raise_exceptions):
     ] == [("first", "first"), ("last", "last")]
     if failure_stage == "scenario":
         broken.generate_sample.assert_not_awaited()
+
+
+@pytest.mark.parametrize("failure_stage", ["scenario", "sample"])
+@pytest.mark.parametrize("batch_size", [None, 2])
+def test_generate_returns_empty_testset_when_all_jobs_fail(
+    failure_stage, batch_size, caplog
+):
+    generator = generate.TestsetGenerator(
+        llm=Mock(),
+        embedding_model=Mock(),
+        persona_list=[Persona(name="Reader", role_description="Reads documents")],
+    )
+    synthesizer = Mock()
+    synthesizer.name = "broken"
+    synthesizer.generate_scenarios = AsyncMock(return_value=["one", "two", "three"])
+    synthesizer.generate_sample = AsyncMock()
+    failure = RuntimeError("synthetic generation failure")
+    if failure_stage == "scenario":
+        synthesizer.generate_scenarios.side_effect = failure
+    else:
+        synthesizer.generate_sample.side_effect = failure
+
+    testset = generator.generate(
+        testset_size=3,
+        query_distribution=[(synthesizer, 1.0)],
+        batch_size=batch_size,
+        raise_exceptions=False,
+    )
+
+    assert testset.to_list() == []
+    assert "synthetic generation failure" in caplog.text
+    assert synthesizer.generate_sample.await_count == (
+        0 if failure_stage == "scenario" else 3
+    )
