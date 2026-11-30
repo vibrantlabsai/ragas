@@ -4,17 +4,9 @@ import math
 
 import pytest
 
-# Skip all tests in this module if datacompy.core.Compare is not available
-# datacompy >= 0.14 moved Compare to datacompy.core
-try:
-    from datacompy.core import Compare  # noqa: F401
-except ImportError:
-    try:
-        from datacompy import Compare  # noqa: F401
-    except ImportError:
-        pytest.skip(
-            "datacompy with Compare class not available", allow_module_level=True
-        )
+# Skip only when datacompy is not installed. If it is installed but its compare
+# class can't be found, the tests below should fail rather than be skipped.
+pytest.importorskip("datacompy")
 
 from ragas.metrics.collections import DataCompyScore
 
