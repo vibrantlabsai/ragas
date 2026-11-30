@@ -58,20 +58,37 @@ class DataCompyScore(SingleTurnMetric):
 
         compare = self.Compare(reference_df, response_df, on_index=True)
         if self.mode == "rows":
-            recall = compare.count_matching_rows() / reference_df.shape[0]
-            precision = compare.count_matching_rows() / response_df.shape[0]
+            matching_rows = compare.count_matching_rows()
+            recall = (
+                matching_rows / reference_df.shape[0]
+                if reference_df.shape[0] > 0
+                else 0.0
+            )
+            precision = (
+                matching_rows / response_df.shape[0]
+                if response_df.shape[0] > 0
+                else 0.0
+            )
         else:
             matched_cols = len(
                 [col for col in compare.column_stats if col["unequal_cnt"] == 0]
             )
-            recall = matched_cols / reference_df.shape[1]
-            precision = matched_cols / response_df.shape[1]
+            recall = (
+                matched_cols / reference_df.shape[1]
+                if reference_df.shape[1] > 0
+                else 0.0
+            )
+            precision = (
+                matched_cols / response_df.shape[1] if response_df.shape[1] > 0 else 0.0
+            )
 
         if self.metric == "precision":
             return precision
         elif self.metric == "recall":
             return recall
         else:
+            if precision + recall == 0:
+                return 0.0
             return 2 * (precision * recall) / (precision + recall)
 
     async def _ascore(self, row: t.Dict, callbacks: Callbacks) -> float:
