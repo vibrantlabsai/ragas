@@ -334,6 +334,7 @@ plugins:
 extra_javascript:
   - _static/js/mathjax.js
   - _static/js/header_border.js
+  - _static/js/code_copy_llm.js
   - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
   - _static/js/toggle.js
   - https://cdn.octolane.com/tag.js?pk=c7c9b2b863bf7eaf4e2a # octolane for analytics

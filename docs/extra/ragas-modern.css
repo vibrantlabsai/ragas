@@ -221,3 +221,26 @@ code, kbd, samp, pre {
   background-color: var(--md-accent-fg-color) !important;
   color: #ffffff !important;
 }
+
+/* copy-to-llm's per-code-block button, moved into Material's code toolbar by
+   _static/js/code_copy_llm.js. It draws its own inline SVG, so suppress the
+   masked ::after icon that `.md-code__button` would otherwise add. */
+.md-code__nav .copy-to-llm-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.md-code__nav .copy-to-llm-code::after {
+  display: none;
+}
+
+/* The plugin flashes the button green after copying; use Material's active
+   color instead so it reacts like the built-in copy button. */
+.md-code__nav .copy-to-llm-code.copy-success {
+  color: var(--md-default-fg-color);
+}
