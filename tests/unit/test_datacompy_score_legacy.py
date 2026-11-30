@@ -29,9 +29,7 @@ class TestDataCompyScoreLegacy:
     async def test_no_matching_rows_f1(self):
         """F1 with zero matching rows should be 0.0, not ZeroDivisionError."""
         metric = DataCompyScore(mode="rows", metric="f1")
-        sample = make_sample(
-            "id,name\n1,Alice\n2,Bob", "id,name\n3,Charlie\n4,David"
-        )
+        sample = make_sample("id,name\n1,Alice\n2,Bob", "id,name\n3,Charlie\n4,David")
         score = await metric._single_turn_ascore(sample, None)
         assert score == 0.0
 
