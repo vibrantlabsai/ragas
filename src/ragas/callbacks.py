@@ -77,7 +77,8 @@ class ChainRunEncoder(json.JSONEncoder):
         return json.JSONEncoder.default(self, o)
 
 
-@dataclass
+# Callback managers deduplicate handlers by equality, even with empty traces.
+@dataclass(eq=False)
 class RagasTracer(BaseCallbackHandler):
     traces: t.Dict[str, ChainRun] = field(default_factory=dict)
 
@@ -134,18 +135,22 @@ class MetricTrace(dict):
 def parse_run_traces(
     traces: t.Dict[str, ChainRun],
     parent_run_id: t.Optional[str] = None,
+    *,
+    root_run_id: t.Optional[str] = None,
 ) -> t.List[t.Dict[str, t.Any]]:
-    root_traces = [
-        chain_trace
-        for chain_trace in traces.values()
-        if chain_trace.parent_run_id == parent_run_id
-    ]
-
-    if len(root_traces) > 1:
-        raise ValueError(
-            "Multiple root traces found! This is a bug on our end, please file an issue and we will fix it ASAP :)"
-        )
-    root_trace = root_traces[0]
+    if root_run_id is not None:
+        root_trace = traces[root_run_id]
+    else:
+        root_traces = [
+            chain_trace
+            for chain_trace in traces.values()
+            if chain_trace.parent_run_id == parent_run_id
+        ]
+        if len(root_traces) > 1:
+            raise ValueError(
+                "Multiple root traces found! This is a bug on our end, please file an issue and we will fix it ASAP :)"
+            )
+        root_trace = root_traces[0]
 
     # get all the row traces
     parased_traces = []

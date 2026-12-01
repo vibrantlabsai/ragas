@@ -5,7 +5,7 @@ import random
 import typing as t
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from uuid import UUID
 
 import numpy as np
@@ -432,8 +432,9 @@ class EvaluationResult:
     traces: t.List[t.Dict[str, t.Any]] = field(default_factory=list)
     ragas_traces: t.Dict[str, ChainRun] = field(default_factory=dict, repr=False)
     run_id: t.Optional[UUID] = None
+    _trace_root_id: InitVar[t.Optional[UUID]] = None
 
-    def __post_init__(self):
+    def __post_init__(self, _trace_root_id: t.Optional[UUID]):
         # transform scores from list of dicts to dict of lists
         self._scores_dict = {
             k: [d[k] for d in self.scores] for k in self.scores[0].keys()
@@ -450,7 +451,11 @@ class EvaluationResult:
 
         # parse the traces
         run_id = str(self.run_id) if self.run_id is not None else None
-        self.traces = parse_run_traces(self.ragas_traces, run_id)
+        self.traces = parse_run_traces(
+            self.ragas_traces,
+            run_id,
+            root_run_id=str(_trace_root_id) if _trace_root_id is not None else None,
+        )
 
     def __repr__(self) -> str:
         score_strs = [f"'{k}': {v:0.4f}" for k, v in self._repr_dict.items()]

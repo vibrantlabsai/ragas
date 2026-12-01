@@ -215,3 +215,58 @@ class TestAsyncIntegration:
                                 # We expect other exceptions due to mocking, but not RuntimeError
                                 assert "event loop" not in str(e).lower()
                                 assert "nest_asyncio" not in str(e).lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("nested", [False, True])
+async def test_aevaluate_isolates_traces_with_reused_callbacks(nested):
+    from langchain_core.callbacks import CallbackManager, Callbacks
+
+    from ragas import EvaluationDataset, SingleTurnSample, aevaluate
+    from ragas.callbacks import RagasTracer
+    from ragas.metrics._string import ExactMatch
+
+    observer = RagasTracer()
+    callbacks: Callbacks = [observer]
+    parent_id = None
+    if nested:
+        parent = CallbackManager.configure(inheritable_callbacks=callbacks)
+        parent_run = parent.on_chain_start({"name": "outer pipeline"}, {})
+        parent_id = str(parent_run.run_id)
+        callbacks = parent_run.get_child()
+
+    async def evaluate_sample(response):
+        dataset = EvaluationDataset(
+            samples=[SingleTurnSample(response=response, reference="correct")]
+        )
+        return await aevaluate(
+            dataset,
+            metrics=[ExactMatch()],
+            callbacks=callbacks,
+            show_progress=False,
+        )
+
+    first = await evaluate_sample("correct")
+    first_ids = set(first.ragas_traces)
+    second = await evaluate_sample("different")
+
+    assert first.scores == [{"exact_match": 1.0}]
+    assert second.scores == [{"exact_match": 0.0}]
+    assert set(first.ragas_traces) == first_ids
+    assert first_ids.isdisjoint(second.ragas_traces)
+
+    for result in (first, second):
+        assert len(result.traces) == 1
+        assert result.traces[0].scores == result.scores[0]
+        assert len(result.ragas_traces) == 3
+        root = next(
+            run
+            for run in result.ragas_traces.values()
+            if run.parent_run_id == parent_id
+        )
+        assert observer.traces[root.run_id].parent_run_id == parent_id
+
+    handlers = (
+        callbacks.handlers if isinstance(callbacks, CallbackManager) else callbacks
+    )
+    assert handlers == [observer]
