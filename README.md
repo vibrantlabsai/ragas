@@ -85,14 +85,7 @@ ragas quickstart rag_eval
 ragas quickstart rag_eval -o ./my-project
 ```
 
-Available templates:
-- `rag_eval` - Evaluate RAG systems
-
-Coming Soon:
-- `agent_evals` - Evaluate AI agents
-- `benchmark_llm` - Benchmark and compare LLMs
-- `prompt_evals` - Evaluate prompt variations
-- `workflow_eval` - Evaluate complex workflows
+Available templates include RAG and agent evaluation, text-to-SQL, prompt and workflow evaluation, judge alignment, and LLM benchmarking. Run `ragas quickstart` without arguments for the current template names and descriptions, or see the [CLI quickstart template guide](https://docs.ragas.io/en/latest/howtos/cli/#quickstart-templates).
 
 ### Evaluate your LLM App
 
