@@ -7,6 +7,7 @@ from io import StringIO
 import numpy as np
 
 from ragas.metrics.collections.base import BaseMetric
+from ragas.metrics.collections.datacompy_score.util import align_rows
 from ragas.metrics.result import MetricResult
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ class DataCompyScore(BaseMetric):
             logger.error(f"Error reading CSV: {e}")
             return MetricResult(value=float(np.nan), reason=f"CSV parsing error: {e}")
 
+        reference_df, response_df = align_rows(reference_df, response_df)
         compare = self._Compare(reference_df, response_df, on_index=True)
 
         if self.mode == "rows":

@@ -8,6 +8,7 @@ from langchain_core.callbacks import Callbacks
 
 from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics.base import MetricType, SingleTurnMetric
+from ragas.metrics.collections.datacompy_score.util import align_rows
 from ragas.run_config import RunConfig
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ class DataCompyScore(SingleTurnMetric):
             logging.error(f"Error in reading csv: {e}")
             return np.nan
 
+        reference_df, response_df = align_rows(reference_df, response_df)
         compare = self.Compare(reference_df, response_df, on_index=True)
         if self.mode == "rows":
             recall = compare.count_matching_rows() / reference_df.shape[0]
