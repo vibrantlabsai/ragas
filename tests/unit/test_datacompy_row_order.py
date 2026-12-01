@@ -35,6 +35,19 @@ async def test_reordered_rows_score_like_the_reference(mode):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["rows", "columns"])
+async def test_reordered_rows_match_columns_named_in_another_case(mode):
+    # DataComPy compares column names case-insensitively, and so must the alignment.
+    metric = DataCompyScore(mode=mode, metric="f1")
+
+    result = await metric.ascore(
+        reference=REFERENCE, response="REGION,TOTAL\nAPAC,30\nEU,10\nUS,20"
+    )
+
+    assert result.value == 1.0
+
+
+@pytest.mark.asyncio
 async def test_an_extra_row_counts_the_same_wherever_it_appears():
     metric = DataCompyScore(mode="rows", metric="f1")
     reference = "id,name\n1,Alice\n2,Bob"
