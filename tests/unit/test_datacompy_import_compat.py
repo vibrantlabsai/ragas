@@ -71,3 +71,12 @@ def test_pandas_compare_is_preferred(monkeypatch):
     monkeypatch.setitem(sys.modules, "datacompy.core", core)
     assert DataCompyScore()._Compare is _FakeCompare
     assert LegacyDataCompyScore().Compare is _FakeCompare
+
+
+@pytest.mark.parametrize("cls", [DataCompyScore, LegacyDataCompyScore])
+def test_missing_datacompy_names_the_metric(monkeypatch, cls):
+    # Both classes must say DataCompyScore (not another metric) when datacompy is absent.
+    monkeypatch.setitem(sys.modules, "datacompy", None)
+    monkeypatch.setitem(sys.modules, "datacompy.core", None)
+    with pytest.raises(ImportError, match="datacompy is required for DataCompyScore"):
+        cls()

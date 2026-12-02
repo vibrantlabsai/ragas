@@ -55,15 +55,9 @@ class DataCompyScore(BaseMetric):
         try:
             import pandas as pd
 
-            # datacompy >= 1.0 renamed Compare to PandasCompare; 0.14-0.19
-            # expose it as datacompy.core.Compare; older versions at the top level.
-            try:
-                from datacompy import PandasCompare as Compare
-            except ImportError:
-                try:
-                    from datacompy.core import Compare
-                except ImportError:
-                    from datacompy import Compare  # type: ignore[attr-defined]
+            from ragas.metrics._datacompy_compat import import_datacompy_compare
+
+            Compare = import_datacompy_compare()
         except ImportError as e:
             raise ImportError(
                 f"{e.name} is required for DataCompyScore. "
