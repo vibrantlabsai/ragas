@@ -229,3 +229,61 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def _chat_generation(metadata):
+    return ChatGeneration(message=AIMessage(content="ok", response_metadata=metadata))
+
+
+def test_anthropic_usage_sums_every_generation_group():
+    llm_result = LLMResult(
+        generations=[
+            [
+                _chat_generation(
+                    {
+                        "model": "claude-3-opus-20240229",
+                        "usage": {"input_tokens": 10, "output_tokens": 5},
+                    }
+                )
+            ],
+            [
+                _chat_generation(
+                    {
+                        "model": "claude-3-opus-20240229",
+                        "usage": {"input_tokens": 20, "output_tokens": 7},
+                    }
+                )
+            ],
+        ]
+    )
+
+    assert get_token_usage_for_anthropic(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="claude-3-opus-20240229"
+    )
+
+
+def test_bedrock_usage_sums_every_generation_group():
+    llm_result = LLMResult(
+        generations=[
+            [
+                _chat_generation(
+                    {
+                        "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                    }
+                )
+            ],
+            [
+                _chat_generation(
+                    {
+                        "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        "usage": {"prompt_tokens": 20, "completion_tokens": 7},
+                    }
+                )
+            ],
+        ]
+    )
+
+    assert get_token_usage_for_bedrock(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="us.meta.llama3-1-70b-instruct-v1:0"
+    )
