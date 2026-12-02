@@ -25,13 +25,15 @@ class DataCompyScore(SingleTurnMetric):
     def __post_init__(self):
         try:
             import pandas as pd
-            from datacompy import Compare  # type: ignore[attr-defined]
         except ImportError as e:
             raise ImportError(
-                f"{e.name} is required for bleu score. Please install it using `pip install {e.name}`"
+                f"{e.name} is required for DataCompyScore. "
+                f"Please install it using `pip install {e.name}`"
             )
 
-        self.Compare = Compare
+        from ragas._datacompy_compat import import_datacompy_compare
+
+        self.Compare = import_datacompy_compare()
         self.pd = pd
         if self.mode not in ["rows", "columns"]:
             raise ValueError("Mode should be either rows or columns")

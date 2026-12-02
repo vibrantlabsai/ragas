@@ -4,17 +4,14 @@ import math
 
 import pytest
 
-# Skip all tests in this module if datacompy.core.Compare is not available
-# datacompy >= 0.14 moved Compare to datacompy.core
+# Skip all tests in this module only if no datacompy Compare class is
+# importable at all (see ragas._datacompy_compat for the supported versions)
+from ragas._datacompy_compat import import_datacompy_compare
+
 try:
-    from datacompy.core import Compare  # noqa: F401
+    import_datacompy_compare()
 except ImportError:
-    try:
-        from datacompy import Compare  # noqa: F401
-    except ImportError:
-        pytest.skip(
-            "datacompy with Compare class not available", allow_module_level=True
-        )
+    pytest.skip("datacompy is not available", allow_module_level=True)
 
 from ragas.metrics.collections import DataCompyScore
 
@@ -35,6 +32,13 @@ class TestDataCompyScoreCollections:
         assert metric.name == "custom_score"
         assert metric.mode == "columns"
         assert metric.metric == "precision"
+
+    def test_compare_resolves_through_compat_shim(self):
+        """Test that the Compare class resolves via the version compat shim."""
+        from ragas._datacompy_compat import import_datacompy_compare
+
+        metric = DataCompyScore()
+        assert metric._Compare is import_datacompy_compare()
 
     def test_init_invalid_mode(self):
         """Test that invalid mode raises ValueError."""

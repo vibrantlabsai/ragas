@@ -54,20 +54,16 @@ class DataCompyScore(BaseMetric):
         # Check for required dependencies at init time
         try:
             import pandas as pd
-
-            # Try new import path first (datacompy >= 0.14), fall back to legacy
-            try:
-                from datacompy.core import Compare
-            except ImportError:
-                from datacompy import Compare  # type: ignore[attr-defined]
         except ImportError as e:
             raise ImportError(
                 f"{e.name} is required for DataCompyScore. "
                 f"Please install it using `pip install {e.name}`"
             )
 
+        from ragas._datacompy_compat import import_datacompy_compare
+
         self._pd = pd
-        self._Compare = Compare
+        self._Compare = import_datacompy_compare()
 
         if mode not in ["rows", "columns"]:
             raise ValueError("mode must be either 'rows' or 'columns'")
