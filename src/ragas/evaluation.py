@@ -46,6 +46,7 @@ from ragas.validation import (
     remap_column_names,
     validate_required_columns,
     validate_supported_metrics,
+    validate_unique_metric_names,
 )
 
 if t.TYPE_CHECKING:
@@ -142,6 +143,9 @@ async def aevaluate(
         from ragas.metrics._faithfulness import faithfulness
 
         metrics = [answer_relevancy, context_precision, faithfulness, context_recall]
+
+    # two metrics with the same name would overwrite each other's scores
+    validate_unique_metric_names(metrics)
 
     if isinstance(dataset, Dataset):
         # remap column names from the dataset
