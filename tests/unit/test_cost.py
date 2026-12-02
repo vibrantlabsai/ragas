@@ -229,3 +229,134 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def _chat_generation(metadata):
+    return ChatGeneration(message=AIMessage(content="ok", response_metadata=metadata))
+
+
+def test_anthropic_usage_sums_every_generation_group():
+    llm_result = LLMResult(
+        generations=[
+            [
+                _chat_generation(
+                    {
+                        "model": "claude-3-opus-20240229",
+                        "usage": {"input_tokens": 10, "output_tokens": 5},
+                    }
+                )
+            ],
+            [
+                _chat_generation(
+                    {
+                        "model": "claude-3-opus-20240229",
+                        "usage": {"input_tokens": 20, "output_tokens": 7},
+                    }
+                )
+            ],
+        ]
+    )
+
+    assert get_token_usage_for_anthropic(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="claude-3-opus-20240229"
+    )
+
+
+def test_bedrock_usage_sums_every_generation_group():
+    llm_result = LLMResult(
+        generations=[
+            [
+                _chat_generation(
+                    {
+                        "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                    }
+                )
+            ],
+            [
+                _chat_generation(
+                    {
+                        "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        "usage": {"prompt_tokens": 20, "completion_tokens": 7},
+                    }
+                )
+            ],
+        ]
+    )
+
+    assert get_token_usage_for_bedrock(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="us.meta.llama3-1-70b-instruct-v1:0"
+    )
+
+
+@pytest.mark.parametrize(
+    "models",
+    [("claude-3-opus-20240229", None), (None, "claude-3-opus-20240229")],
+)
+def test_anthropic_usage_keeps_groups_without_model(models):
+    def group(input_tokens, output_tokens, model):
+        metadata = {
+            "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens}
+        }
+        if model:
+            metadata["model"] = model
+        return [_chat_generation(metadata)]
+
+    llm_result = LLMResult(
+        generations=[group(10, 5, models[0]), group(20, 7, models[1])]
+    )
+
+    assert get_token_usage_for_anthropic(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="claude-3-opus-20240229"
+    )
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        ("us.meta.llama3-1-70b-instruct-v1:0", None),
+        (None, "us.meta.llama3-1-70b-instruct-v1:0"),
+    ],
+)
+def test_bedrock_usage_keeps_groups_without_model(models):
+    def group(input_tokens, output_tokens, model):
+        metadata = {
+            "usage": {"prompt_tokens": input_tokens, "completion_tokens": output_tokens}
+        }
+        if model:
+            metadata["model_id"] = model
+        return [_chat_generation(metadata)]
+
+    llm_result = LLMResult(
+        generations=[group(10, 5, models[0]), group(20, 7, models[1])]
+    )
+
+    assert get_token_usage_for_bedrock(llm_result) == TokenUsage(
+        input_tokens=30, output_tokens=12, model="us.meta.llama3-1-70b-instruct-v1:0"
+    )
+
+
+def test_usage_with_different_models_still_raises():
+    llm_result = LLMResult(
+        generations=[
+            [
+                _chat_generation(
+                    {
+                        "model": "model-a",
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                )
+            ],
+            [
+                _chat_generation(
+                    {
+                        "model": "model-b",
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                )
+            ],
+        ]
+    )
+
+    with pytest.raises(ValueError, match="different models"):
+        get_token_usage_for_anthropic(llm_result)

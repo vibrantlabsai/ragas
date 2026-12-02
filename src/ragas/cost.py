@@ -75,6 +75,17 @@ def get_token_usage_for_openai(
     )
 
 
+def _total_usage(token_usages: t.List[TokenUsage]) -> TokenUsage:
+    models = {usage.model for usage in token_usages if usage.model}
+    if len(models) > 1:
+        raise ValueError("Cannot add TokenUsage objects with different models")
+    return TokenUsage(
+        input_tokens=sum(usage.input_tokens for usage in token_usages),
+        output_tokens=sum(usage.output_tokens for usage in token_usages),
+        model=next(iter(models), ""),
+    )
+
+
 def get_token_usage_for_anthropic(
     llm_result: t.Union[LLMResult, ChatResult],
 ) -> TokenUsage:
@@ -101,12 +112,7 @@ def get_token_usage_for_anthropic(
                             ),
                         )
                     )
-        model = next((usage.model for usage in token_usages if usage.model), "")
-        return sum(
-            token_usages, TokenUsage(input_tokens=0, output_tokens=0, model=model)
-        )
-    else:
-        return TokenUsage(input_tokens=0, output_tokens=0)
+    return _total_usage(token_usages)
 
 
 def get_token_usage_for_bedrock(
@@ -134,11 +140,7 @@ def get_token_usage_for_bedrock(
                             ),
                         )
                     )
-        model = next((usage.model for usage in token_usages if usage.model), "")
-        return sum(
-            token_usages, TokenUsage(input_tokens=0, output_tokens=0, model=model)
-        )
-    return TokenUsage(input_tokens=0, output_tokens=0)
+    return _total_usage(token_usages)
 
 
 def get_token_usage_for_azure_ai(
