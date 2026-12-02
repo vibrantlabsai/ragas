@@ -115,3 +115,49 @@ def test_column_remap_omit():
 
     remapped_dataset = remap_column_names(TEST_DATASET, column_map)
     assert remapped_dataset.column_names == ["question", "answer", "contexts"]
+
+
+def _make_metric(name: str):
+    from ragas.metrics.base import Metric
+
+    @dataclass
+    class NamedMetric(Metric):
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _ascore(self, row, callbacks):
+            return 0.0
+
+    return NamedMetric(name=name)
+
+
+def test_validate_unique_metric_names_accepts_distinct_names():
+    from ragas.validation import validate_unique_metric_names
+
+    validate_unique_metric_names([_make_metric("a"), _make_metric("b")])
+
+
+def test_validate_unique_metric_names_rejects_duplicates():
+    from ragas.validation import validate_unique_metric_names
+
+    with pytest.raises(ValueError, match="unique.*judge"):
+        validate_unique_metric_names([_make_metric("judge"), _make_metric("judge")])
+
+
+def test_evaluate_rejects_duplicate_metric_names_before_running():
+    from ragas import EvaluationDataset, evaluate
+    from ragas.dataset_schema import SingleTurnSample
+
+    dataset = EvaluationDataset([SingleTurnSample(user_input="q", response="a")])
+    with pytest.raises(ValueError, match="unique"):
+        evaluate(
+            dataset,
+            metrics=[_make_metric("judge"), _make_metric("judge")],
+            llm=None,
+            embeddings=None,
+            show_progress=False,
+        )
