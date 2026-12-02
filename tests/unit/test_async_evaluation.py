@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import warnings
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -270,3 +271,10 @@ async def test_aevaluate_isolates_traces_with_reused_callbacks(nested):
         callbacks.handlers if isinstance(callbacks, CallbackManager) else callbacks
     )
     assert handlers == [observer]
+
+    # ``replace`` re-runs ``__post_init__``; the trace root must survive it, or
+    # the nested result cannot rebuild its traces (IndexError before the fix).
+    copied = dataclasses.replace(first)
+    assert copied.scores == first.scores
+    assert copied.traces == first.traces
+    assert len(copied.ragas_traces) == len(first.ragas_traces)

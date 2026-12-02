@@ -5,7 +5,7 @@ import random
 import typing as t
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from dataclasses import InitVar, dataclass, field
+from dataclasses import dataclass, field
 from uuid import UUID
 
 import numpy as np
@@ -432,9 +432,12 @@ class EvaluationResult:
     traces: t.List[t.Dict[str, t.Any]] = field(default_factory=list)
     ragas_traces: t.Dict[str, ChainRun] = field(default_factory=dict, repr=False)
     run_id: t.Optional[UUID] = None
-    _trace_root_id: InitVar[t.Optional[UUID]] = None
+    # Kept as a real field rather than an InitVar so that ``dataclasses.replace``
+    # preserves it; an InitVar is dropped by ``replace`` and the nested-trace
+    # lookup in ``parse_run_traces`` then fails.
+    _trace_root_id: t.Optional[UUID] = field(default=None, repr=False, compare=False)
 
-    def __post_init__(self, _trace_root_id: t.Optional[UUID]):
+    def __post_init__(self):
         # transform scores from list of dicts to dict of lists
         self._scores_dict = {
             k: [d[k] for d in self.scores] for k in self.scores[0].keys()
@@ -454,7 +457,9 @@ class EvaluationResult:
         self.traces = parse_run_traces(
             self.ragas_traces,
             run_id,
-            root_run_id=str(_trace_root_id) if _trace_root_id is not None else None,
+            root_run_id=(
+                str(self._trace_root_id) if self._trace_root_id is not None else None
+            ),
         )
 
     def __repr__(self) -> str:
