@@ -111,7 +111,8 @@ async def aevaluate(
     )
 
     column_map = column_map or {}
-    callbacks = callbacks or []
+    # Keep internal trace and cost handlers local to this evaluation.
+    callbacks = callbacks.copy() if callbacks is not None else []
     run_config = run_config or RunConfig()
 
     if helicone_config.is_enabled:
@@ -323,6 +324,7 @@ async def aevaluate(
             ),
             ragas_traces=tracer.traces,
             run_id=_run_id,
+            _trace_root_id=evaluation_rm.run_id,
         )
         if not evaluation_group_cm.ended:
             evaluation_rm.on_chain_end({"scores": result.scores})

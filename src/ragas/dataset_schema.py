@@ -432,6 +432,10 @@ class EvaluationResult:
     traces: t.List[t.Dict[str, t.Any]] = field(default_factory=list)
     ragas_traces: t.Dict[str, ChainRun] = field(default_factory=dict, repr=False)
     run_id: t.Optional[UUID] = None
+    # Kept as a real field rather than an InitVar so that ``dataclasses.replace``
+    # preserves it; an InitVar is dropped by ``replace`` and the nested-trace
+    # lookup in ``parse_run_traces`` then fails.
+    _trace_root_id: t.Optional[UUID] = field(default=None, repr=False, compare=False)
 
     def __post_init__(self):
         # transform scores from list of dicts to dict of lists
@@ -450,7 +454,13 @@ class EvaluationResult:
 
         # parse the traces
         run_id = str(self.run_id) if self.run_id is not None else None
-        self.traces = parse_run_traces(self.ragas_traces, run_id)
+        self.traces = parse_run_traces(
+            self.ragas_traces,
+            run_id,
+            root_run_id=(
+                str(self._trace_root_id) if self._trace_root_id is not None else None
+            ),
+        )
 
     def __repr__(self) -> str:
         score_strs = [f"'{k}': {v:0.4f}" for k, v in self._repr_dict.items()]
