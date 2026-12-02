@@ -25,10 +25,14 @@ class DataCompyScore(SingleTurnMetric):
     def __post_init__(self):
         try:
             import pandas as pd
-            from datacompy import Compare  # type: ignore[attr-defined]
+
+            from ragas.metrics._datacompy_compat import import_datacompy_compare
+
+            Compare = import_datacompy_compare()
         except ImportError as e:
             raise ImportError(
-                f"{e.name} is required for bleu score. Please install it using `pip install {e.name}`"
+                f"{e.name} is required for DataCompyScore. "
+                f"Please install it using `pip install {e.name}`"
             )
 
         self.Compare = Compare
