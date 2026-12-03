@@ -201,6 +201,12 @@ class NoiseSensitivity(BaseMetric):
         prompt_str = self.faithfulness_prompt.to_string(input_data)
         result = await self.llm.agenerate(prompt_str, StatementFaithfulnessOutput)
 
+        if len(result.statements) != len(statements):
+            raise ValueError(
+                f"Expected one verdict per statement ({len(statements)}), "
+                f"received {len(result.statements)}."
+            )
+
         verdict_list = [
             1 if statement.verdict else 0 for statement in result.statements
         ]

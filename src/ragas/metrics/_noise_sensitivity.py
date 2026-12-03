@@ -66,6 +66,12 @@ class NoiseSensitivity(MetricWithLLM, SingleTurnMetric):
             callbacks=callbacks,
         )
 
+        if len(verdicts.statements) != len(statements):
+            raise ValueError(
+                f"Expected one verdict per statement ({len(statements)}), "
+                f"received {len(verdicts.statements)}."
+            )
+
         verdict_list = [
             1 if statement.verdict else 0 for statement in verdicts.statements
         ]
