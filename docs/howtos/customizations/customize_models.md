@@ -4,7 +4,7 @@ Ragas may use a LLM and or Embedding for evaluation and synthetic data generatio
 
 Ragas provides factory functions (`llm_factory` and `embedding_factory`) that support multiple providers:
 
-- **Direct provider support**: OpenAI, Anthropic, Google 
+- **Direct provider support**: OpenAI, Anthropic, Google, DeepSeek (OpenAI-compatible)
 - **Other providers via LiteLLM**: Azure OpenAI, AWS Bedrock, Google Vertex AI, and 100+ other providers
 
 The factory functions use the [Instructor](https://python.useinstructor.com/) library for structured outputs and [LiteLLM](https://docs.litellm.ai/) for unified access to multiple LLM providers.
@@ -38,6 +38,7 @@ System prompts are particularly useful for:
   - [Azure OpenAI](#azure-openai)
   - [Google Vertex](#google-vertex)
   - [AWS Bedrock](#aws-bedrock)
+  - [DeepSeek](#deepseek)
 
 
 ### Azure OpenAI
@@ -174,3 +175,71 @@ bedrock_embeddings = embedding_factory(
 )
 ```
 Yay! Now you are ready to use ragas with AWS Bedrock endpoints
+
+### DeepSeek
+
+DeepSeek exposes an OpenAI-compatible API, so you can point the `OpenAI` client at
+the official endpoint and pass `provider="deepseek"` to `llm_factory`. No LiteLLM
+proxy is required.
+
+```bash
+pip install openai
+```
+
+```python
+from datasets import Dataset
+from openai import OpenAI
+
+from ragas import evaluate
+from ragas.llms import llm_factory
+from ragas.metrics import ContextPrecision, Faithfulness
+
+client = OpenAI(
+    api_key="<your-deepseek-api-key>",
+    base_url="https://api.deepseek.com",
+)
+llm = llm_factory("deepseek-chat", provider="deepseek", client=client)
+
+dataset = Dataset.from_dict(
+    {
+        "user_input": ["What is the capital of France?"],
+        "response": ["Paris"],
+        "retrieved_contexts": [["France is in Europe. Paris is its capital."]],
+        "reference": ["Paris is the capital of France."],
+    }
+)
+
+result = evaluate(
+    dataset,
+    metrics=[Faithfulness(), ContextPrecision()],
+    llm=llm,
+)
+print(result)
+```
+
+Use `deepseek-chat` for general evaluation and `deepseek-reasoner` for the reasoning
+model. `deepseek-reasoner` does not support the `response_format` parameter, so use
+the markdown JSON fallback (`Mode.MD_JSON`) for structured outputs:
+
+```python
+import instructor
+from openai import OpenAI
+
+from ragas.llms import llm_factory
+
+client = OpenAI(
+    api_key="<your-deepseek-api-key>",
+    base_url="https://api.deepseek.com",
+)
+llm = llm_factory(
+    "deepseek-reasoner",
+    provider="deepseek",
+    client=client,
+    mode=instructor.Mode.MD_JSON,
+)
+```
+
+DeepSeek does not provide an embeddings endpoint. Metrics that require embeddings
+(for example `AnswerRelevancy` or `ResponseRelevancy`) need a separate embeddings
+model configured with
+[`embedding_factory`](../../references/embeddings.md).

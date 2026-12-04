@@ -574,3 +574,32 @@ def test_llm_factory_keeps_instructor_default_mode(
     )
 
     assert captured == {"called": True}
+
+
+def test_llm_factory_deepseek_with_openai_client(monkeypatch):
+    """Provider "deepseek" routes an OpenAI-compatible client through Instructor."""
+    import instructor
+    from openai import OpenAI
+
+    captured = {}
+
+    class FakeInstructorClient:
+        def __init__(self, client):
+            self.client = client
+
+    def mock_from_openai(client, mode=None):
+        captured["client"] = client
+        captured["mode"] = mode
+        return FakeInstructorClient(client)
+
+    monkeypatch.setattr("instructor.from_openai", mock_from_openai)
+
+    client = OpenAI(api_key="test-key", base_url="https://api.deepseek.com")
+    llm = llm_factory("deepseek-chat", provider="deepseek", client=client)
+
+    assert llm.model == "deepseek-chat"  # type: ignore
+    assert llm.provider == "deepseek"  # type: ignore
+    # The real client is passed to instructor instead of a LiteLLM proxy client.
+    assert captured["client"] is client
+    assert captured["mode"] == instructor.Mode.JSON
+    assert llm.client is not None  # type: ignore
