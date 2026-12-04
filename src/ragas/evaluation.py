@@ -143,6 +143,15 @@ async def aevaluate(
 
         metrics = [answer_relevancy, context_precision, faithfulness, context_recall]
 
+    seen_names: set[str] = set()
+    for metric in metrics:
+        if metric.name in seen_names:
+            raise ValueError(
+                f"Duplicate metric name '{metric.name}' found in metrics. "
+                "Each metric must have a unique name."
+            )
+        seen_names.add(metric.name)
+
     if isinstance(dataset, Dataset):
         # remap column names from the dataset
         dataset = remap_column_names(dataset, column_map)
