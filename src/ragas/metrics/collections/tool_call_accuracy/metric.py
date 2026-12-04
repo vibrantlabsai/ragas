@@ -151,7 +151,27 @@ class ToolCallAccuracy(BaseMetric):
         score = 0.0
         compared_count = min(len(pred_tool_calls), len(reference_tool_calls))
 
-        for ref_tool_call, pred_tool_call in zip(reference_tool_calls, pred_tool_calls):
+        if self.strict_order:
+            pairs = list(zip(reference_tool_calls, pred_tool_calls))
+        else:
+            from scipy.optimize import linear_sum_assignment
+
+            arg_scores = [
+                [
+                    exact_match_args(pred.args, ref.args)
+                    if ref.name == pred.name
+                    else 0.0
+                    for pred in pred_tool_calls
+                ]
+                for ref in reference_tool_calls
+            ]
+            rows, cols = linear_sum_assignment(arg_scores, maximize=True)
+            pairs = [
+                (reference_tool_calls[i], pred_tool_calls[j])
+                for i, j in zip(rows, cols)
+            ]
+
+        for ref_tool_call, pred_tool_call in pairs:
             if ref_tool_call.name == pred_tool_call.name:
                 arg_score = exact_match_args(pred_tool_call.args, ref_tool_call.args)
                 score += arg_score
