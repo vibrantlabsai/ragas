@@ -205,6 +205,7 @@ dataset = Dataset.from_dict(
         "user_input": ["What is the capital of France?"],
         "response": ["Paris"],
         "retrieved_contexts": [["France is in Europe. Paris is its capital."]],
+        "reference": ["Paris is the capital of France."],
     }
 )
 
