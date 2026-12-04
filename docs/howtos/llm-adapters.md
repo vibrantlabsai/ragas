@@ -300,7 +300,28 @@ llm = llm_factory("gpt-4o", client=async_client)
 response = await llm.agenerate(prompt, ResponseModel)
 ```
 
-### Custom Providers with LiteLLM
+### DeepSeek
+
+DeepSeek exposes an OpenAI-compatible API, so connect to it directly with the
+`OpenAI` client instead of running a LiteLLM proxy:
+
+```python
+from openai import OpenAI
+from ragas.llms import llm_factory
+
+client = OpenAI(
+    api_key="your-deepseek-api-key",
+    base_url="https://api.deepseek.com",
+)
+llm = llm_factory("deepseek-chat", provider="deepseek", client=client)
+# Uses Instructor adapter automatically
+```
+
+See [DeepSeek in Customize Models](./customizations/customize_models.md#deepseek)
+for the `deepseek-reasoner` model, structured output fallback, and a full
+`evaluate` example.
+
+### Other Custom Providers with LiteLLM
 
 LiteLLM supports many providers beyond what Instructor covers. Use the LiteLLM proxy approach:
 
@@ -310,7 +331,7 @@ from ragas.llms import llm_factory
 
 # Set up LiteLLM proxy first:
 # litellm --model grok-1  (for xAI)
-# litellm --model deepseek-chat  (for DeepSeek)
+# litellm --model mistral-7b  (for Together AI)
 # etc.
 
 client = OpenAI(
@@ -320,9 +341,6 @@ client = OpenAI(
 
 # xAI Grok
 llm = llm_factory("grok-1", client=client, adapter="litellm")
-
-# DeepSeek
-llm = llm_factory("deepseek-chat", client=client, adapter="litellm")
 
 # Together AI
 llm = llm_factory("mistral-7b", client=client, adapter="litellm")
