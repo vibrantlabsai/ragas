@@ -195,7 +195,7 @@ from ragas.llms import llm_factory
 from ragas.metrics import ContextPrecision, Faithfulness
 
 client = OpenAI(
-    api_key="<your-deepseek-api-key>",  # or set the DEEPSEEK_API_KEY env var
+    api_key="<your-deepseek-api-key>",
     base_url="https://api.deepseek.com",
 )
 llm = llm_factory("deepseek-chat", provider="deepseek", client=client)
