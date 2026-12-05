@@ -2,6 +2,7 @@
 
 __all__ = ["ranking_metric", "RankingMetric"]
 
+import ast
 import typing as t
 from dataclasses import dataclass
 
@@ -13,6 +14,61 @@ if t.TYPE_CHECKING:
 from .base import SimpleLLMMetric
 from .decorator import RankingMetricProtocol, create_metric_decorator
 from .validators import RankingValidator
+
+
+def _parse_ranking(label: t.Any) -> t.List[str]:
+    """Normalise a single ranking label into an ordered list of items.
+
+    ``validate_alignment`` stringifies every score before handing it to
+    ``get_correlation``, so a ranking arrives as ``"['a', 'b', 'c']"``. Anything
+    that cannot be parsed as a literal is treated as a single-item ranking.
+    """
+    if isinstance(label, str):
+        try:
+            label = ast.literal_eval(label)
+        except (ValueError, SyntaxError):
+            return [label]
+
+    if isinstance(label, (list, tuple)):
+        return [str(item) for item in label]
+
+    return [str(label)]
+
+
+def _kendall_tau_b(x: t.Sequence[float], y: t.Sequence[float]) -> float:
+    """Kendall's tau-b between two equally sized sequences of ranks.
+
+    tau-b is the tie-adjusted variant of Kendall's tau, so it stays well defined
+    when a ranking omits items that the other one contains (those items are all
+    ranked last and therefore tied). Returns 0.0 when tau-b is undefined, i.e.
+    when one side carries no ordering information at all.
+    """
+    n = len(x)
+    concordant = discordant = ties_x = ties_y = 0
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            dx = x[i] - x[j]
+            dy = y[i] - y[j]
+            if dx == 0 and dy == 0:
+                # Tied on both sides: excluded from tau-b entirely.
+                continue
+            if dx == 0:
+                ties_x += 1
+            elif dy == 0:
+                ties_y += 1
+            elif (dx > 0) == (dy > 0):
+                concordant += 1
+            else:
+                discordant += 1
+
+    denominator = (
+        (concordant + discordant + ties_x) * (concordant + discordant + ties_y)
+    ) ** 0.5
+    if denominator == 0:
+        return 0.0
+
+    return (concordant - discordant) / denominator
 
 
 @dataclass(repr=False)
@@ -77,23 +133,45 @@ class RankingMetric(SimpleLLMMetric, RankingValidator):
         self, gold_labels: t.List[str], predictions: t.List[str]
     ) -> float:
         """
-        Calculate the correlation between gold labels and predictions.
-        This is a placeholder method and should be implemented based on the specific metric.
+        Calculate the rank correlation between gold and predicted rankings.
+
+        Each label is an ordered list of items. For every (gold, prediction) pair
+        the items of both rankings are aligned on their union — items missing from
+        a ranking are ranked last — and Kendall's tau-b is computed on the
+        resulting rank vectors. The per-pair scores are averaged.
+
+        Kendall's tau-b is used rather than Cohen's kappa because the labels are
+        orderings, not categories: it measures agreement in the relative order of
+        items and stays defined when the two rankings cover different item sets.
         """
-        try:
-            from sklearn.metrics import cohen_kappa_score
-        except ImportError:
-            raise ImportError(
-                "scikit-learn is required for correlation calculation. "
-                "Please install it with `pip install scikit-learn`."
-            )
-
-        kappa_scores = []
+        scores = []
         for gold_item, prediction in zip(gold_labels, predictions):
-            kappa = cohen_kappa_score(gold_item, prediction, weights="quadratic")
-            kappa_scores.append(kappa)
+            gold_ranking = _parse_ranking(gold_item)
+            pred_ranking = _parse_ranking(prediction)
 
-        return sum(kappa_scores) / len(kappa_scores) if kappa_scores else 0.0
+            if gold_ranking == pred_ranking:
+                scores.append(1.0)
+                continue
+
+            items = list(dict.fromkeys(gold_ranking + pred_ranking))
+            if len(items) < 2:
+                # A single item carries no ordering information.
+                scores.append(0.0)
+                continue
+
+            gold_positions = {}
+            for index, item in enumerate(gold_ranking):
+                gold_positions.setdefault(item, index)
+            pred_positions = {}
+            for index, item in enumerate(pred_ranking):
+                pred_positions.setdefault(item, index)
+
+            gold_ranks = [gold_positions.get(item, len(gold_ranking)) for item in items]
+            pred_ranks = [pred_positions.get(item, len(pred_ranking)) for item in items]
+
+            scores.append(_kendall_tau_b(gold_ranks, pred_ranks))
+
+        return sum(scores) / len(scores) if scores else 0.0
 
     @classmethod
     def load(
