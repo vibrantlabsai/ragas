@@ -98,6 +98,54 @@ def test_column_remap(column_map):
     assert all(col in remapped_dataset.column_names for col in column_map.keys())
 
 
+def test_validate_unique_metric_names():
+    from ragas.metrics.base import SingleTurnMetric
+    from ragas.validation import validate_unique_metric_names
+
+    @dataclass
+    class MockMetric(SingleTurnMetric):
+        name: str = "judge"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 1.0
+
+    # Unique names pass
+    validate_unique_metric_names([MockMetric(name="a"), MockMetric(name="b")])
+
+    # Duplicate names raise ValueError
+    with pytest.raises(ValueError, match="Duplicate metric names found: \\['judge'\\]"):
+        validate_unique_metric_names([MockMetric(name="judge"), MockMetric(name="judge")])
+
+
+def test_evaluate_rejects_duplicate_metric_names():
+    from ragas import EvaluationDataset, evaluate
+    from ragas.dataset_schema import SingleTurnSample
+    from ragas.metrics.base import SingleTurnMetric
+
+    @dataclass
+    class MockMetric(SingleTurnMetric):
+        name: str = "judge"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 1.0
+
+    ds = EvaluationDataset([SingleTurnSample(user_input="q", response="a")])
+    with pytest.raises(ValueError, match="Duplicate metric names found"):
+        evaluate(ds, metrics=[MockMetric(), MockMetric()], llm=None, embeddings=None, show_progress=False)
+
+
 def test_column_remap_omit():
     TEST_DATASET = Dataset.from_dict(
         {
