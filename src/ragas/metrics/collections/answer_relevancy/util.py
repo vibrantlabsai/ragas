@@ -21,7 +21,7 @@ class AnswerRelevanceOutput(BaseModel):
     )
     noncommittal: int = Field(
         ...,
-        description="1 if the response is evasive/vague, 0 if it is substantive",
+        description="1 if the response gives no substantive answer, 0 otherwise",
     )
 
 
@@ -31,8 +31,9 @@ class AnswerRelevancePrompt(BasePrompt[AnswerRelevanceInput, AnswerRelevanceOutp
     input_model = AnswerRelevanceInput
     output_model = AnswerRelevanceOutput
 
-    instruction = """Generate a question for the given answer and identify if the answer is noncommittal.
-Give noncommittal as 1 if the answer is noncommittal (evasive, vague, or ambiguous) and 0 if the answer is substantive.
+    instruction = """Generate a question that can be answered by the substantive information in the response.
+Give noncommittal as 1 only if the response gives no substantive answer (for example, it is entirely evasive, vague, or ambiguous).
+If the response substantively answers one part and abstains on another, give noncommittal as 0 and generate a question about the part it answers.
 Examples of noncommittal answers: "I don't know", "I'm not sure", "It depends"."""
 
     examples = [
@@ -49,6 +50,15 @@ Examples of noncommittal answers: "I don't know", "I'm not sure", "It depends"."
             ),
             AnswerRelevanceOutput(
                 question="What is the capital of France?",
+                noncommittal=0,
+            ),
+        ),
+        (
+            AnswerRelevanceInput(
+                response="The library closes at 6 p.m. I don't know whether it is open on public holidays."
+            ),
+            AnswerRelevanceOutput(
+                question="What time does the library close?",
                 noncommittal=0,
             ),
         ),
