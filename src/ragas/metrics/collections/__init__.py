@@ -28,6 +28,7 @@ from ragas.metrics.collections.context_precision import (
 )
 from ragas.metrics.collections.context_recall import ContextRecall
 from ragas.metrics.collections.context_relevance import ContextRelevance
+from ragas.metrics.collections.credential_safety import CredentialSafety, SecretLeakage
 from ragas.metrics.collections.datacompy_score import DataCompyScore
 from ragas.metrics.collections.domain_specific_rubrics import (
     DomainSpecificRubrics,
@@ -63,6 +64,8 @@ __all__ = [
     "ContextPrecisionWithoutReference",
     "ContextRelevance",
     "ContextUtilization",
+    "CredentialSafety",
+    "SecretLeakage",
     "DistanceMeasure",
     "ExactMatch",
     "FactualCorrectness",

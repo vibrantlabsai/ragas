@@ -53,3 +53,7 @@ Each metric are essentially paradigms that are designed to evaluate a particular
 ## Other tasks
 
 - [Summarization](summarization_score.md)
+
+## Safety & Compliance
+
+- [Credential Safety](credential_safety.md)
