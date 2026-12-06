@@ -23,6 +23,8 @@ Where:
 - $E_o$: Embedding of the user input.  
 - $N$: Number of generated questions (default is 3, configurable via `strictness` parameter).  
 
+For the collections-based metric, if every generated result is marked noncommittal, the score is zero. A partial answer that provides substantive information and explicitly abstains on another part is not treated as wholly noncommittal. It is still scored against the original question, so incomplete coverage can reduce the score.
+
 **Note**: While the score usually falls between 0 and 1, it is not guaranteed due to cosine similarity's mathematical range of -1 to 1.
 
 ### Example
