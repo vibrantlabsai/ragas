@@ -102,6 +102,33 @@ class TestToolCallAccuracyCollections:
         assert result.value == 1.0
 
     @pytest.mark.asyncio
+    async def test_flexible_order_pairs_calls_by_best_argument_match(self):
+        """Test flexible order scores partial argument matches like strict order."""
+        ref_tool_calls = [
+            ToolCall(name="send_email", args={"to": "alice", "subject": "Lunch"}),
+            ToolCall(name="send_email", args={"to": "bob", "subject": "Report"}),
+        ]
+
+        pred_tool_calls = [
+            ToolCall(
+                name="send_email", args={"to": "alice", "subject": "Weekly lunch"}
+            ),
+            ToolCall(name="send_email", args={"to": "bob", "subject": "Report"}),
+        ]
+
+        user_input = [
+            HumanMessage(content="Email Alice about lunch and Bob the report"),
+            AIMessage(content="Sending...", tool_calls=pred_tool_calls),
+        ]
+
+        for strict_order in (True, False):
+            result = await ToolCallAccuracy(strict_order=strict_order).ascore(
+                user_input=user_input,
+                reference_tool_calls=ref_tool_calls,
+            )
+            assert result.value == 0.75
+
+    @pytest.mark.asyncio
     async def test_partial_argument_match(self, tool_call_accuracy):
         """Test case with partial argument matches."""
         ref_tool_calls = [
