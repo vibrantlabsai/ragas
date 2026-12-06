@@ -46,6 +46,7 @@ from ragas.validation import (
     remap_column_names,
     validate_required_columns,
     validate_supported_metrics,
+    validate_unique_metric_names,
 )
 
 if t.TYPE_CHECKING:
@@ -151,6 +152,7 @@ async def aevaluate(
         dataset = EvaluationDataset.from_list(dataset.to_list())
 
     if isinstance(dataset, EvaluationDataset):
+        validate_unique_metric_names(metrics)
         validate_required_columns(dataset, metrics)
         validate_supported_metrics(dataset, metrics)
 

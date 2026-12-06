@@ -61,3 +61,17 @@ def validate_supported_metrics(ds: EvaluationDataset, metrics: t.Sequence[Metric
             raise ValueError(
                 f"The metric '{m.name}' does not support the sample type {data_type}."
             )
+
+
+def validate_unique_metric_names(metrics: t.Sequence[Metric]) -> None:
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for m in metrics:
+        if m.name in seen and m.name not in duplicates:
+            duplicates.append(m.name)
+        seen.add(m.name)
+    if duplicates:
+        raise ValueError(
+            f"Duplicate metric names found: {duplicates}. "
+            "Each metric passed to evaluate() must have a unique name."
+        )
