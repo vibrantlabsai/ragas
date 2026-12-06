@@ -38,6 +38,7 @@ System prompts are particularly useful for:
   - [Azure OpenAI](#azure-openai)
   - [Google Vertex](#google-vertex)
   - [AWS Bedrock](#aws-bedrock)
+  - [Inference.net (OpenAI-Compatible)](#inferencenet-openai-compatible)
 
 
 ### Azure OpenAI
@@ -174,3 +175,32 @@ bedrock_embeddings = embedding_factory(
 )
 ```
 Yay! Now you are ready to use ragas with AWS Bedrock endpoints
+
+### Inference.net (OpenAI-Compatible)
+
+You can use any OpenAI-compatible inference endpoint directly with `llm_factory` by passing a configured `OpenAI` client. For [Inference.net](https://inference.net/models), point `base_url` to `https://api.inference.net/v1` and set `INFERENCE_API_KEY`:
+
+```bash
+export INFERENCE_API_KEY="your-api-key"
+```
+
+```python
+import os
+from openai import OpenAI
+from ragas.llms import llm_factory
+
+client = OpenAI(
+    api_key=os.environ["INFERENCE_API_KEY"],
+    base_url="https://api.inference.net/v1",
+)
+
+# Pass any live model ID from https://api.inference.net/v1/models
+# Examples: "deepseek-v4.1-flash-1017", "moonshotai/kimi-k3.1-pro", "glm-5.3"
+eval_llm = llm_factory(
+    "deepseek-v4.1-flash-1017",
+    client=client,
+    system_prompt="You are a helpful assistant that evaluates RAG systems.",
+)
+```
+
+For the full list of supported models and context lengths, visit [inference.net/models](https://inference.net/models).
