@@ -154,6 +154,18 @@ async def aevaluate(
         validate_required_columns(dataset, metrics)
         validate_supported_metrics(dataset, metrics)
 
+    seen_names: set[str] = set()
+    duplicate_names: list[str] = []
+    for metric in metrics:
+        if metric.name in seen_names and metric.name not in duplicate_names:
+            duplicate_names.append(metric.name)
+        seen_names.add(metric.name)
+    if duplicate_names:
+        raise ValueError(
+            f"Duplicate metric names are not allowed: {', '.join(duplicate_names)}. "
+            "Each metric passed to evaluate() must have a unique name."
+        )
+
     # set the llm and embeddings
     if isinstance(llm, LangchainLLM):
         llm = LangchainLLMWrapper(llm, run_config=run_config)
