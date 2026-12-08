@@ -185,6 +185,7 @@ def _generate_cache_key(func, args, kwargs):
     filtered_kwargs = {k: v for k, v in kwargs.items() if k not in EXCLUDE_KEYS}
 
     key_data = {
+        "module": func.__module__,
         "function": func.__qualname__,
         "args": _make_hashable(args),
         "kwargs": _make_hashable(filtered_kwargs),

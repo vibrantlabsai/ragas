@@ -1,9 +1,68 @@
 import asyncio
+import importlib.util
 
 import pytest
 
 from ragas import cacher
 from ragas.cache import DiskCacheBackend, _generate_cache_key, _make_hashable
+
+
+def _load_scoring_module(tmp_path, name, result, asynchronous=False):
+    path = tmp_path / f"{name}.py"
+    prefix = "async " if asynchronous else ""
+    path.write_text(
+        "calls = 0\n"
+        f"{prefix}def score(text):\n"
+        "    global calls\n"
+        "    calls += 1\n"
+        f"    return {result!r}\n",
+        encoding="utf-8",
+    )
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_generate_cache_key_distinguishes_function_modules(tmp_path):
+    first = _load_scoring_module(tmp_path, "first_judge", 0.0)
+    second = _load_scoring_module(tmp_path, "second_judge", 1.0)
+    assert first.score.__qualname__ == second.score.__qualname__
+    assert first.score.__module__ != second.score.__module__
+
+    assert _generate_cache_key(first.score, ("answer",), {}) != _generate_cache_key(
+        second.score, ("answer",), {}
+    )
+
+
+def test_cacher_keeps_same_named_functions_in_separate_modules(tmp_path, cache_backend):
+    first = _load_scoring_module(tmp_path, "first_judge", 0.0)
+    second = _load_scoring_module(tmp_path, "second_judge", 1.0)
+    first_score = cacher(cache_backend)(first.score)
+    second_score = cacher(cache_backend)(second.score)
+
+    assert first_score("answer") == 0.0
+    assert second_score("answer") == 1.0
+    assert first_score("answer") == 0.0
+    assert second_score("answer") == 1.0
+    assert first.calls == second.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_async_cacher_keeps_same_named_functions_in_separate_modules(
+    tmp_path, cache_backend
+):
+    first = _load_scoring_module(tmp_path, "first_judge", 0.0, asynchronous=True)
+    second = _load_scoring_module(tmp_path, "second_judge", 1.0, asynchronous=True)
+    first_score = cacher(cache_backend)(first.score)
+    second_score = cacher(cache_backend)(second.score)
+
+    assert await first_score("answer") == 0.0
+    assert await second_score("answer") == 1.0
+    assert await first_score("answer") == 0.0
+    assert await second_score("answer") == 1.0
+    assert first.calls == second.calls == 1
 
 
 @pytest.fixture(scope="function")

@@ -4,6 +4,17 @@ You can use caching to speed up your evaluations and testset generation by avoid
 
 You can use the [DiskCacheBackend][ragas.cache.DiskCacheBackend] which uses a local disk cache to store the cached responses. You can also implement your own custom cacher by implementing the [CacheInterface][ragas.cache.CacheInterface].
 
+## Function namespaces and existing caches
+
+The `cacher` decorator includes the function's defining module and qualified name,
+as well as its arguments, in cache keys. Functions with the same qualified name in different modules do
+not reuse each other's cached results.
+
+Adding the module to the key changes the cache namespace: entries written before
+this change are not reused, so the first subsequent call recomputes its result.
+There is no automatic migration of old keys, since they do not identify the
+defining module. You can clear old entries to reclaim disk space.
+
 ## Using Caching with Modern LLMs and Embeddings
 
 The new metrics collections and experiments support caching through a simple interface.
