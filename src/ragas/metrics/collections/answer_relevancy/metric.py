@@ -123,11 +123,8 @@ class AnswerRelevancy(BaseMetric):
                 generated_questions.append(result.question)
                 noncommittal_flags.append(result.noncommittal)
 
-        if not generated_questions:
+        if not generated_questions or all(noncommittal_flags):
             return MetricResult(value=0.0)
-
-        # Check if all responses are noncommittal
-        all_noncommittal = np.all(noncommittal_flags)
 
         # Embed the original question
         question_vec = np.asarray(
@@ -150,7 +147,4 @@ class AnswerRelevancy(BaseMetric):
             / norm
         )
 
-        # Score is average cosine similarity, reduced to 0 if response is noncommittal
-        score = cosine_sim.mean() * int(not all_noncommittal)
-
-        return MetricResult(value=float(score))
+        return MetricResult(value=float(cosine_sim.mean()))
