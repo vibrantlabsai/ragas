@@ -181,9 +181,16 @@ class MetricResult:
 
     @classmethod
     def validate(cls, value: t.Any, info: ValidationInfo):
-        """Provide compatibility with older Pydantic versions."""
+        """Restore serialized JSON results while preserving raw Python values."""
         if isinstance(value, MetricResult):
             return value
+        if (
+            info.mode == "json"
+            and isinstance(value, dict)
+            and value.keys() == {"value", "reason"}
+            and (value["reason"] is None or isinstance(value["reason"], str))
+        ):
+            return cls(value=value["value"], reason=value["reason"])
         return cls(value=value)
 
     def __json__(self):
@@ -206,6 +213,10 @@ class MetricResult:
         This custom schema handles different serialization behaviors:
         - For model_dump(): Returns the original MetricResult instance
         - For model_dump_json(): Converts to a JSON-compatible dict using __json__
+        - For model_validate_json(): Restores the value/reason envelope
+
+        Python dictionaries remain raw result values. Only JSON validation
+        interprets an object with exactly the serialized envelope's keys.
         """
 
         def serializer_function(instance, info):
@@ -224,13 +235,7 @@ class MetricResult:
                 core_schema.chain_schema(
                     [
                         core_schema.any_schema(),
-                        core_schema.no_info_plain_validator_function(
-                            lambda value: (
-                                MetricResult(value=value)
-                                if not isinstance(value, MetricResult)
-                                else value
-                            )
-                        ),
+                        core_schema.with_info_plain_validator_function(cls.validate),
                     ]
                 ),
             ],
