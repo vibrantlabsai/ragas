@@ -97,6 +97,9 @@ class ContextRecall(BaseMetric):
 
         Returns:
             MetricResult with recall score (0.0-1.0, higher is better)
+
+        Raises:
+            ValueError: If the judge's statements do not cover the reference text in order.
         """
         # Input validation
         if not user_input:
@@ -117,6 +120,10 @@ class ContextRecall(BaseMetric):
 
         # Get classifications from LLM
         result = await self.llm.agenerate(prompt_string, ContextRecallOutput)
+        if not result.covers_reference(reference):
+            raise ValueError(
+                "ContextRecall classifications must quote the entire reference in order."
+            )
 
         # Calculate score
         if not result.classifications:
