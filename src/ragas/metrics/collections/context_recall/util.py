@@ -40,6 +40,18 @@ class ContextRecallOutput(BaseModel):
         ..., description="List of statement classifications"
     )
 
+    def covers_reference(self, reference: str) -> bool:
+        """Check that the quoted statements cover the reference in source order."""
+        offset = 0
+        for classification in self.classifications:
+            while offset < len(reference) and reference[offset].isspace():
+                offset += 1
+            statement = classification.statement.strip()
+            if not statement or not reference.startswith(statement, offset):
+                return False
+            offset += len(statement)
+        return not reference[offset:].strip()
+
 
 class ContextRecallPrompt(BasePrompt[ContextRecallInput, ContextRecallOutput]):
     """Context recall evaluation prompt with structured input/output."""
@@ -48,6 +60,7 @@ class ContextRecallPrompt(BasePrompt[ContextRecallInput, ContextRecallOutput]):
     output_model = ContextRecallOutput
 
     instruction = """Given a context and an answer, analyze each statement in the answer and classify if the statement can be attributed to the given context or not.
+Copy each statement verbatim, including punctuation, in the order it appears in the answer. Together the statements must cover the entire answer. You may omit whitespace between statements.
 Use only binary classification: 1 if the statement can be attributed to the context, 0 if it cannot.
 Provide detailed reasoning for each classification."""
 

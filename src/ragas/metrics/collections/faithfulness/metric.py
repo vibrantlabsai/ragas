@@ -1,6 +1,7 @@
 """Faithfulness metric v2 - Modern implementation with multi-step pipeline."""
 
 import typing as t
+from collections import Counter
 from typing import List
 
 from ragas.metrics.collections.base import BaseMetric
@@ -98,6 +99,9 @@ class Faithfulness(BaseMetric):
 
         Returns:
             MetricResult with faithfulness score (0.0-1.0, higher is better)
+
+        Raises:
+            ValueError: If the judge does not return one verdict for each submitted statement.
         """
         # Input validation
         if not response:
@@ -123,6 +127,12 @@ class Faithfulness(BaseMetric):
         # Step 2: Join all contexts and evaluate statements against them
         context_str = "\n".join(retrieved_contexts)
         verdicts = await self._create_verdicts(statements, context_str)
+        returned_statements = Counter(item.statement for item in verdicts.statements)
+        if returned_statements != Counter(statements):
+            raise ValueError(
+                "Faithfulness requires one verdict quoting each original statement verbatim "
+                f"({len(statements)} submitted, {len(verdicts.statements)} returned)."
+            )
 
         # Step 3: Compute faithfulness score
         score = self._compute_score(verdicts)
