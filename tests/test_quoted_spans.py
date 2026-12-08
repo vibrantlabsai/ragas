@@ -48,3 +48,20 @@ def test_no_quotes_returns_zero_with_zero_denominator():
     result = quoted_spans_alignment(answers, sources)
     assert result["citation_alignment_quoted_spans"] == 0.0
     assert result["total"] == 0.0
+
+
+def test_multiline_quote_matches_a_single_line_source():
+    result = quoted_spans_alignment(
+        ['The notice says "the bridge\nopens tomorrow".'],
+        [["The bridge opens tomorrow."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
+def test_contractions_across_lines_are_not_a_quote():
+    result = quoted_spans_alignment(
+        ["It's clear from the notice.\nThat's all we know."],
+        [["Nothing was quoted."]],
+    )
+    assert result["total"] == 0.0
