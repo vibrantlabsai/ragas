@@ -63,19 +63,21 @@ def version_experiment(
     # Initialize git repo object
     repo = git.Repo(repo_path)
 
-    # Check if there are any changes to the repo
-    has_changes = False
-    if stage_all and repo.is_dirty(untracked_files=True):
-        print("Staging all changes")
-        repo.git.add(".")
-        has_changes = True
-    elif repo.is_dirty(untracked_files=False):
-        print("Staging changes to tracked files")
-        repo.git.add("-u")
-        has_changes = True
+    version_name = f"ragas/{experiment_name}"
+    has_changes = repo.is_dirty(untracked_files=stage_all)
+    if create_branch:
+        repo.git.check_ref_format("--branch", version_name)
+        if has_changes and version_name in repo.heads:
+            raise ValueError(f"Experiment branch '{version_name}' already exists")
 
-    # Check if there are uncommitted changes
     if has_changes:
+        if stage_all:
+            print("Staging all changes")
+            repo.git.add(".")
+        else:
+            print("Staging changes to tracked files")
+            repo.git.add("-u")
+
         # Default commit message if none provided
         if commit_message is None:
             commit_message = f"Experiment: {experiment_name}"
@@ -88,9 +90,6 @@ def version_experiment(
         # No changes to commit, use current HEAD
         commit_hash = repo.head.commit.hexsha
         print("No changes detected, nothing to commit")
-
-    # Format the branch/tag name
-    version_name = f"ragas/{experiment_name}"
 
     # Create branch if requested
     if create_branch:
