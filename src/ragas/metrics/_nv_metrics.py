@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import typing as t
 from dataclasses import dataclass, field
 
@@ -13,6 +14,29 @@ from ragas.llms.base import BaseRagasLLM
 from ragas.metrics.base import MetricType, MetricWithLLM, SingleTurnMetric
 
 logger = logging.getLogger(__name__)
+
+
+_RATING_PATTERN = re.compile(
+    r"\s*(?:(?:rating|score)\s*:\s*)?\[?\s*([0-4])(?:\.0+)?(?=\s|\]|\.?$)",
+    re.IGNORECASE,
+)
+
+
+def _parse_rating(response: str, maximum: int) -> float:
+    match = _RATING_PATTERN.match(response)
+    if match is None:
+        return np.nan
+
+    rating = int(match[1])
+    return rating / maximum if rating <= maximum else np.nan
+
+
+def _average_ratings(first: float, second: float) -> float:
+    if np.isnan(first):
+        return second
+    if np.isnan(second):
+        return first
+    return (first + second) / 2
 
 
 @dataclass
@@ -83,18 +107,10 @@ class AnswerAccuracy(MetricWithLLM, SingleTurnMetric):
     retry = 5  # Number of retries if rating is not in the first 8 tokens.
 
     def process_score(self, response):
-        for i in range(5):
-            if str(i) in response[:]:
-                return i / 4
-        return np.nan
+        return _parse_rating(response, 4)
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        return _average_ratings(score0, score1)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
@@ -218,18 +234,10 @@ class ContextRelevance(MetricWithLLM, SingleTurnMetric):
     retry = 5  # Number of retries if rating is not in the first 8 tokens.
 
     def process_score(self, response):
-        for i in [2, 1, 0]:
-            if str(i) in response:
-                return i / 2
-        return np.nan
+        return _parse_rating(response, 2)
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        return _average_ratings(score0, score1)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
@@ -352,18 +360,10 @@ class ResponseGroundedness(MetricWithLLM, SingleTurnMetric):
     retry = 5  # Number of retries if rating is not in the first 8 tokens.
 
     def process_score(self, response):
-        for i in [2, 1, 0]:
-            if str(i) in response:
-                return i / 2
-        return np.nan
+        return _parse_rating(response, 2)
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        return _average_ratings(score0, score1)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
