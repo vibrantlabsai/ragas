@@ -73,3 +73,16 @@ def test_random_num_generator(
                 )
             )
         )
+
+
+@pytest.mark.parametrize("max_workers", [0, -2, 1.5])
+def test_run_config_rejects_invalid_worker_counts(max_workers):
+    with pytest.raises(
+        ValueError, match="max_workers must be -1 or a positive integer"
+    ):
+        RunConfig(max_workers=max_workers)
+
+
+@pytest.mark.parametrize("max_workers", [-1, 1, 16])
+def test_run_config_accepts_unlimited_and_positive_worker_counts(max_workers):
+    assert RunConfig(max_workers=max_workers).max_workers == max_workers
