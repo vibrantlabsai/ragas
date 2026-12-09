@@ -120,7 +120,8 @@ class SummaryScore(BaseMetric):
             MetricResult with summary score (0.0-1.0)
 
         Raises:
-            ValueError: If reference_contexts is empty or response is empty/whitespace only
+            ValueError: If the input is empty, the judge generates no questions,
+                or the judge does not return one answer per question.
         """
         # Input validation
         if not reference_contexts or not any(ctx.strip() for ctx in reference_contexts):
@@ -144,12 +145,14 @@ class SummaryScore(BaseMetric):
         questions = await self._generate_questions(text, keyphrases)
 
         if not questions:
-            # Match legacy behavior: log error and continue with empty list
-            logging.error("No questions generated, unable to calculate the score.")
-            questions = []
+            raise ValueError("Summary judge generated no assessment questions")
 
         # Step 3: Check if summary can answer the questions
         answers = await self._generate_answers(response, questions)
+        if len(answers) != len(questions):
+            raise ValueError(
+                f"Expected {len(questions)} summary answers, received {len(answers)}"
+            )
 
         # Step 4: Calculate QA score
         qa_score = self._compute_qa_score(answers)
@@ -185,11 +188,9 @@ class SummaryScore(BaseMetric):
         return result.answers
 
     def _compute_qa_score(self, answers: List[str]) -> float:
-        """Compute QA score as ratio of correct answers. Matches legacy behavior exactly."""
-        correct = sum([1 for a in answers if a.lower() == "1"])
-        return correct / len(
-            answers
-        )  # Will raise ZeroDivisionError if answers is empty (legacy behavior)
+        """Compute the ratio of correct answers."""
+        correct = sum(1 for answer in answers if answer.lower() == "1")
+        return correct / len(answers)
 
     def _compute_conciseness_score(self, text: str, summary: str) -> float:
         """Compute conciseness score based on length ratio."""
