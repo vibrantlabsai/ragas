@@ -132,6 +132,7 @@ nav:
           - howtos/integrations/index.md
           - Observability:
               - Arize: howtos/integrations/_arize.md
+              - cetra: howtos/integrations/cetra.md
               - LangSmith: howtos/integrations/langsmith.md
           - LLM Providers:
               - Amazon Bedrock: howtos/integrations/amazon_bedrock.md
