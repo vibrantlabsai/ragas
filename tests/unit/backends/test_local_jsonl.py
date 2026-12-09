@@ -511,3 +511,25 @@ if __name__ == "__main__":
             print(f"Expected ImportError: {e}")
         except Exception as e:
             print(f"Unexpected error: {e}")
+
+
+@pytest.mark.parametrize("kind", ["dataset", "experiment"])
+def test_failed_save_preserves_existing_jsonl(backend, kind):
+    save = getattr(backend, f"save_{kind}")
+    load = getattr(backend, f"load_{kind}")
+    original = [{"input": "original example", "score": 0.75}]
+    save("results", original)
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        save(
+            "results",
+            [
+                {"input": "new example", "score": 0.25},
+                {"input": "unserializable score", "score": complex(0.5, 1)},
+            ],
+        )
+
+    assert load("results") == original
+    assert sorted(backend._get_data_dir(f"{kind}s").iterdir()) == [
+        backend._get_file_path(f"{kind}s", "results")
+    ]

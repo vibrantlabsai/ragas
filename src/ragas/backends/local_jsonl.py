@@ -1,6 +1,8 @@
 """Local JSONL backend implementation for projects and datasets."""
 
 import json
+import shutil
+import tempfile
 import typing as t
 from datetime import date, datetime
 from pathlib import Path
@@ -135,23 +137,24 @@ class LocalJSONLBackend(BaseBackend):
         # Create directory if it doesn't exist
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Handle empty data
-        if not data:
-            # Create empty JSONL file
-            with open(file_path, "w", encoding="utf-8") as f:
-                pass
-            return
+        temporary_file = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=file_path.parent, delete=False
+        )
+        temporary_path = Path(temporary_file.name)
+        try:
+            with temporary_file:
+                for item in data:
+                    serialized_item = self._serialize_datetime(item)
+                    json_line = json.dumps(
+                        serialized_item, ensure_ascii=False, separators=(",", ":")
+                    )
+                    temporary_file.write(json_line + "\n")
 
-        # Write data to JSONL
-        with open(file_path, "w", encoding="utf-8") as f:
-            for item in data:
-                # Serialize datetime objects
-                serialized_item = self._serialize_datetime(item)
-                # Write as JSON line
-                json_line = json.dumps(
-                    serialized_item, ensure_ascii=False, separators=(",", ":")
-                )
-                f.write(json_line + "\n")
+            if file_path.exists():
+                shutil.copymode(file_path, temporary_path)
+            temporary_path.replace(file_path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
 
     def _list(self, data_type: str) -> t.List[str]:
         """List all available datasets or experiments."""
