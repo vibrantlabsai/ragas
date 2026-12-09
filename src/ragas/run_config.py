@@ -1,6 +1,7 @@
 import logging
 import typing as t
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 from tenacity import (
@@ -29,7 +30,7 @@ class RunConfig:
     max_wait : int, optional
         Maximum wait time (in seconds) between retries, by default 60.
     max_workers : int, optional
-        Maximum number of concurrent workers, by default 16.
+        Maximum number of concurrent workers, by default 16. Set to -1 for no limit.
     exception_types : Union[Type[BaseException], Tuple[Type[BaseException], ...]], optional
         Exception types to catch and retry on, by default (Exception,).
     log_tenacity : bool, optional
@@ -60,6 +61,10 @@ class RunConfig:
     seed: int = 42
 
     def __post_init__(self):
+        if not isinstance(self.max_workers, Integral) or (
+            self.max_workers < 1 and self.max_workers != -1
+        ):
+            raise ValueError("max_workers must be -1 or a positive integer")
         self.rng = np.random.default_rng(seed=self.seed)
 
 
