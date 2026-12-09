@@ -426,3 +426,37 @@ class TestUtilityFunctions:
         """Test find_git_root raises error when no git repo found."""
         with pytest.raises(ValueError, match="No git repository found"):
             find_git_root(temp_dir)
+
+
+@pytest.mark.parametrize("stage_all", [False, True])
+@pytest.mark.parametrize("experiment_name", ["baseline", "invalid..name"])
+def test_version_experiment_branch_error_leaves_changes_uncommitted(
+    tmp_path, stage_all, experiment_name
+):
+    from git import GitCommandError, Repo
+
+    repo = Repo.init(tmp_path)
+    with repo.config_writer() as config:
+        config.set_value("user", "name", "Ragas Test")
+        config.set_value("user", "email", "ragas-test@example.org")
+    model_file = tmp_path / "model.py"
+    model_file.write_text('MODEL = "baseline"\n')
+    repo.index.add([str(model_file)])
+    initial_commit = repo.index.commit("Initial model").hexsha
+    assert version_experiment("baseline", repo_path=tmp_path) == initial_commit
+
+    model_file.write_text('MODEL = "candidate"\n')
+    new_config = tmp_path / "untracked.toml"
+    new_config.write_text("runs = 2\n")
+    index_before = repo.git.diff("--cached")
+    status_before = repo.git.status("--porcelain")
+
+    with pytest.raises(
+        (GitCommandError, OSError, ValueError), match="exist|invalid|valid branch"
+    ):
+        version_experiment(experiment_name, repo_path=tmp_path, stage_all=stage_all)
+
+    assert repo.head.commit.hexsha == initial_commit
+    assert repo.git.diff("--cached") == index_before
+    assert repo.git.status("--porcelain") == status_before
+    assert repo.commit("ragas/baseline").hexsha == initial_commit
