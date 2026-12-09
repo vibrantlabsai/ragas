@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import typing as t
 from dataclasses import dataclass, field
 
@@ -83,18 +84,16 @@ class AnswerAccuracy(MetricWithLLM, SingleTurnMetric):
     retry = 5  # Number of retries if rating is not in the first 8 tokens.
 
     def process_score(self, response):
-        for i in range(5):
-            if str(i) in response[:]:
-                return i / 4
+        match = re.search(r"(?<![.\d-])([0-4])(?![\d-])", response)
+        if match:
+            return int(match.group(1)) / 4
         return np.nan
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        valid = [s for s in (score0, score1) if not np.isnan(s) and s >= 0]
+        if not valid:
+            return np.nan
+        return sum(valid) / len(valid)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
@@ -224,12 +223,10 @@ class ContextRelevance(MetricWithLLM, SingleTurnMetric):
         return np.nan
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        valid = [s for s in (score0, score1) if not np.isnan(s) and s >= 0]
+        if not valid:
+            return np.nan
+        return sum(valid) / len(valid)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
@@ -358,12 +355,10 @@ class ResponseGroundedness(MetricWithLLM, SingleTurnMetric):
         return np.nan
 
     def average_scores(self, score0, score1):
-        score = np.nan
-        if score0 >= 0 and score1 >= 0:
-            score = (score0 + score1) / 2
-        else:
-            score = max(score0, score1)
-        return score
+        valid = [s for s in (score0, score1) if not np.isnan(s) and s >= 0]
+        if not valid:
+            return np.nan
+        return sum(valid) / len(valid)
 
     async def _single_turn_ascore(
         self, sample: SingleTurnSample, callbacks: Callbacks
