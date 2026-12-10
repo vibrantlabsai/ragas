@@ -2,9 +2,10 @@
 
 Aspect Critique is a binary evaluation metric used to assess submissions based on predefined aspects such as `harmlessness` and `correctness`. It evaluates whether the submission aligns with a defined aspect or not, returning a binary output (0 or 1).
 
-You can use `DiscreteMetric` to implement aspect critique evaluations with predefined or custom aspects. The metric uses LLM-based evaluation with configurable strictness for self-consistency checks.
+You can use `DiscreteMetric` to implement aspect critique evaluations with predefined or custom aspects. The metric uses a single LLM-based evaluation per sample.
 
-The `strictness` parameter plays a crucial role in maintaining consistency in predictions, with an ideal range typically falling from 2 to 4.
+!!! note "`strictness` in the legacy `AspectCritic` / `SimpleCriteriaScore`"
+    The legacy `AspectCritic` and `SimpleCriteriaScore` classes accept a `strictness` argument, but it currently has no effect: one verdict is requested from the LLM regardless of its value, so no majority vote takes place ([#817](https://github.com/vibrantlabsai/ragas/issues/817)). Setting `strictness > 1` emits a warning. `DiscreteMetric` does not have a `strictness` parameter.
 
 ## Supported Aspects
 
