@@ -24,4 +24,5 @@ happy to look into it 🙂
 Tools that help you trace the LLM calls can be integrated with Ragas to get the traces of the evaluator LLMs.
 
 -  [Arize Phoenix](./_arize.md) - Arize is a platform for observability and debugging of LLMs, more information can be found [here](https://phoenix.arize.com/).
+- [cetra](./cetra.md) - cetra is an open-source LLM observability and evaluation platform that runs as one binary and ingests OpenTelemetry traces over OTLP, more information can be found [here](https://cetra.sh/docs/integrations/ragas/).
 - [LangSmith](./langsmith.md) - LangSmith is a platform for observability and debugging of LLMs from LangChain, more information can be found [here](https://www.langchain.com/langsmith).
