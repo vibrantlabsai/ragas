@@ -2,6 +2,7 @@ import gzip
 import json
 import typing as t
 import warnings
+from unittest.mock import Mock
 
 import pytest
 from pydantic import BaseModel
@@ -70,6 +71,38 @@ class MockEmbeddingModel(BaseEmbedding):
     @property
     def call_count(self):
         return self._call_count
+
+
+def test_embedding_failure_keeps_few_shot_examples_retriable(monkeypatch):
+    embedding_model = MockEmbeddingModel(dimension=2)
+    embed_query = Mock(
+        side_effect=[
+            TimeoutError("embedding timed out"),
+            [0.0, 1.0],
+            [0.0, 1.0],
+            [1.0, 0.0],
+            [1.0, 0.0],
+        ]
+    )
+    monkeypatch.setattr(embedding_model, "embed_query", embed_query)
+    prompt = DynamicFewShotPrompt(
+        "Answer: {question}", embedding_model=embedding_model, max_similar_examples=1
+    )
+    failed_input = {"question": "Name a planet."}
+    failed_output = {"answer": "Mars"}
+
+    with pytest.raises(TimeoutError, match="embedding timed out"):
+        prompt.add_example(failed_input, failed_output)
+
+    prompt.add_example({"question": "Name a fruit."}, {"answer": "Apple"})
+    rendered = prompt.format(question="Name a different fruit.")
+    assert "answer: Apple" in rendered
+    assert "answer: Mars" not in rendered
+
+    prompt.add_example(failed_input, failed_output)
+    rendered = prompt.format(question="Name a different planet.")
+    assert "answer: Mars" in rendered
+    assert "answer: Apple" not in rendered
 
 
 class TestDynamicFewShotPromptSaveLoad:

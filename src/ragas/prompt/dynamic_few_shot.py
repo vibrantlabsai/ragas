@@ -61,11 +61,10 @@ class SimpleInMemoryExampleStore(SimpleExampleStore):
         if not isinstance(output, dict):
             raise TypeError(f"Expected output to be dict, got {type(output).__name__}")
 
-        self._examples.append((input, output))
-
         if self.embedding_model:
             embedding = self._get_embedding(input)
             self._embeddings_list.append(embedding)
+        self._examples.append((input, output))
 
     def get_examples(
         self, data: t.Dict, top_k: int = 5, threshold: float = 0.7
