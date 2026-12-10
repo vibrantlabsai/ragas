@@ -1,6 +1,26 @@
+from uuid import UUID
+
 import pytest
 
 from ragas.testset.graph import KnowledgeGraph, Node, NodeType, Relationship
+
+
+@pytest.mark.parametrize("source_id,target_id", [(1, 2), (2, 1)])
+@pytest.mark.parametrize("bidirectional", [False, True])
+def test_find_two_nodes_preserves_relationship(source_id, target_id, bidirectional):
+    source = Node(id=UUID(int=source_id))
+    target = Node(id=UUID(int=target_id))
+    edge = Relationship(
+        source=source, target=target, type="links", bidirectional=bidirectional
+    )
+    graph = KnowledgeGraph(nodes=[source, target], relationships=[edge])
+
+    [(left, actual, right)] = graph.find_two_nodes_single_rel()
+
+    assert (left.id.int, right.id.int) == (1, 2)
+    assert actual.id == edge.id
+    assert actual.bidirectional == bidirectional
+    assert (actual.source, actual.target) == (source, target)
 
 
 def test_knowledge_graph_save_with_problematic_chars(tmp_path):
