@@ -407,23 +407,26 @@ class DynamicFewShotPrompt(Prompt):
         max_similar_examples = data.get("max_similar_examples", 3)
         similarity_threshold = data.get("similarity_threshold", 0.7)
 
-        # Create prompt instance
+        saved_embeddings = data.get("embeddings")
+        restore_embeddings = (
+            embedding_model is not None
+            and isinstance(saved_embeddings, list)
+            and len(saved_embeddings) == len(examples)
+        )
+
+        # The constructor embeds every example when a model is supplied.
         prompt = cls(
             instruction=data["instruction"],
             examples=examples,
             response_model=response_model,
-            embedding_model=embedding_model,
+            embedding_model=None if restore_embeddings else embedding_model,
             max_similar_examples=max_similar_examples,
             similarity_threshold=similarity_threshold,
         )
 
-        # Restore embeddings if available and compatible
-        if (
-            "embeddings" in data
-            and embedding_model
-            and len(data["embeddings"]) == len(examples)
-        ):
-            prompt.example_store._embeddings_list = data["embeddings"]
+        if restore_embeddings:
+            prompt.example_store.embedding_model = embedding_model
+            prompt.example_store._embeddings_list = saved_embeddings
 
         # Validate response model if both provided and expected
         if response_model and response_model_info:
