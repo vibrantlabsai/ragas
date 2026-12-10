@@ -198,12 +198,16 @@ class TestDynamicFewShotPromptSaveLoad:
         assert loaded.instruction == original.instruction
         assert loaded.example_store.embedding_model == new_embedding
         assert len(loaded.example_store._embeddings_list) == 2
-        # Embeddings should be restored from file, not recomputed during load
-        # (The new_embedding may be called during DynamicFewShotPrompt init, but embeddings are restored from file)
-        assert new_embedding.call_count <= 2  # At most called during initialization
+        assert loaded.example_store._embeddings_list == data["embeddings"]
+        assert new_embedding.call_count == 0
 
-    def test_embedding_recomputation_on_load(self, tmp_path):
-        """Test that embeddings are recomputed when not saved or model missing."""
+        query = {"question": "What is AI?"}
+        assert loaded.format(**query) == original.format(**query)
+        assert new_embedding.call_count == 1
+
+    @pytest.mark.parametrize("incomplete_embeddings", [False, True])
+    def test_embedding_recomputation_on_load(self, tmp_path, incomplete_embeddings):
+        """Recompute embeddings when the file has no complete set of vectors."""
         mock_embedding = MockEmbeddingModel()
         examples = [
             ({"question": "Test question"}, {"answer": "Test answer"}),
@@ -215,27 +219,25 @@ class TestDynamicFewShotPromptSaveLoad:
             embedding_model=mock_embedding,
         )
 
-        json_path = tmp_path / "no_embeddings.json"
+        json_path = tmp_path / "test_prompt.json"
 
-        # Save without embeddings
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            original.save(str(json_path), include_embeddings=False)
+        with pytest.warns(UserWarning, match="embedding_model cannot be saved"):
+            original.save(str(json_path), include_embeddings=incomplete_embeddings)
+        if incomplete_embeddings:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+            data["embeddings"].pop()
+            json_path.write_text(json.dumps(data), encoding="utf-8")
 
-        # Load with new embedding model
         new_embedding = MockEmbeddingModel()
-        initial_call_count = new_embedding.call_count
         loaded = DynamicFewShotPrompt.load(
             str(json_path), embedding_model=new_embedding
         )
 
-        # Embeddings are computed during initialization when examples are added
-        # Since we didn't save embeddings, they should be recomputed during load
+        assert new_embedding.call_count == 1
         assert (
-            len(loaded.example_store._embeddings_list) >= 0
-        )  # May be computed during init
-        # Verify embedding model was called during initialization
-        assert new_embedding.call_count > initial_call_count
+            loaded.example_store._embeddings_list
+            == original.example_store._embeddings_list
+        )
 
     def test_include_embeddings_parameter(self, tmp_path):
         """Test the include_embeddings parameter in save method."""
