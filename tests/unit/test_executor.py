@@ -150,3 +150,36 @@ def test_executor_batch_size_edge_cases():
     for i in range(3):
         executor.submit(echo, i)
     assert executor.results() == [0, 1, 2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("batch_size", [None, 2])
+async def test_async_executor_stops_other_jobs_after_failure(batch_size):
+    started = asyncio.Event()
+    released = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def slow_job():
+        started.set()
+        try:
+            await released.wait()
+        finally:
+            stopped.set()
+
+    async def failing_job():
+        await started.wait()
+        raise ValueError("evaluation failed")
+
+    executor = Executor(
+        batch_size=batch_size, raise_exceptions=True, show_progress=False
+    )
+    executor.submit(slow_job)
+    executor.submit(failing_job)
+
+    try:
+        with pytest.raises(ValueError, match="evaluation failed"):
+            await executor.aresults()
+        assert stopped.is_set()
+    finally:
+        released.set()
+        await asyncio.wait_for(stopped.wait(), timeout=2)

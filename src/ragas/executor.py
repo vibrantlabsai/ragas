@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import typing as t
@@ -8,7 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from tqdm.auto import tqdm
 
-from ragas.async_utils import apply_nest_asyncio, as_completed, process_futures, run
+from ragas.async_utils import apply_nest_asyncio, run
 from ragas.run_config import RunConfig
 from ragas.utils import ProgressBarManager, batched
 
@@ -159,36 +160,30 @@ class Executor:
 
                 progress_manager.update_batch_bar(batch_pbar, i, n_batches, len(batch))
 
-                # Create coroutines per batch
-                coroutines = [
-                    afunc(*args, **kwargs) for afunc, args, kwargs, _ in batch
-                ]
-
-                async for result in process_futures(
-                    as_completed(
-                        coroutines, max_workers, cancel_check=self.is_cancelled
-                    )
-                ):
-                    # If jobs are configured to raise exceptions, propagate immediately
-                    if isinstance(result, Exception) and self.raise_exceptions:
-                        raise result
-                    results.append(result)
-                    batch_pbar.update(1)
-                # Update overall progress bar for all futures in this batch
+                await self._process_coroutines(batch, batch_pbar, results, max_workers)
                 overall_pbar.update(len(batch))
 
     async def _process_coroutines(self, jobs, pbar, results, max_workers):
-        """Helper function to process coroutines and update the progress bar."""
-        coroutines = [afunc(*args, **kwargs) for afunc, args, kwargs, _ in jobs]
+        """Collect completed jobs and clean up pending work before returning."""
+        semaphore = asyncio.Semaphore(len(jobs) if max_workers == -1 else max_workers)
 
-        async for result in process_futures(
-            as_completed(coroutines, max_workers, cancel_check=self.is_cancelled)
-        ):
-            # If jobs are configured to raise exceptions, propagate immediately
-            if isinstance(result, Exception) and self.raise_exceptions:
-                raise result
-            results.append(result)
-            pbar.update(1)
+        async def run_job(afunc, args, kwargs, _name):
+            async with semaphore:
+                return await afunc(*args, **kwargs)
+
+        tasks = [asyncio.create_task(run_job(*job)) for job in jobs]
+        completed = iter(asyncio.as_completed(tasks))
+        try:
+            for _ in tasks:
+                if self.is_cancelled():
+                    break
+                results.append(await next(completed))
+                pbar.update(1)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def aresults(self) -> t.List[t.Any]:
         """
