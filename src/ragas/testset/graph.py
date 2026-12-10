@@ -725,13 +725,7 @@ class KnowledgeGraph:
                 if node_a.id < node_b.id:
                     normalized_tuple = (node_a, relationship, node_b)
                 else:
-                    normalized_relationship = Relationship(
-                        source=node_b,
-                        target=node_a,
-                        type=relationship.type,
-                        properties=relationship.properties,
-                    )
-                    normalized_tuple = (node_b, normalized_relationship, node_a)
+                    normalized_tuple = (node_b, relationship, node_a)
 
                 triplets.add(normalized_tuple)
 
