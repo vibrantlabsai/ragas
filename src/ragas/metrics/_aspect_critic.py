@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import typing as t
+import warnings
 from collections import Counter
 
 from pydantic import BaseModel, Field
@@ -85,8 +86,9 @@ class AspectCritic(MetricWithLLM, SingleTurnMetric, MultiTurnMetric):
         criteria to judge the submission, example "Is the submission spreading
         fake information?"
     strictness: int
-        The number of times self consistency checks is made. Final judgement is
-        made using majority vote.
+        Intended as the number of self-consistency checks combined by majority
+        vote. Currently has no effect: a single verdict is requested from the LLM
+        whatever its value, and values greater than 1 emit a warning (see #817).
     """
 
     def __init__(
@@ -136,6 +138,16 @@ class AspectCritic(MetricWithLLM, SingleTurnMetric, MultiTurnMetric):
         self.strictness = (
             self.strictness if self.strictness % 2 != 0 else self.strictness + 1
         )
+
+        if self.strictness > 1:
+            warnings.warn(
+                f"{type(self).__name__}(strictness={strictness}) does not run a majority "
+                "vote: only one verdict is requested from the LLM, so strictness > 1 has "
+                "no effect (see https://github.com/vibrantlabsai/ragas/issues/817). "
+                "Consider DiscreteMetric from ragas.metrics instead.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     def __repr__(self) -> str:
         return f"{self.name}(definition='{self._definition}', required_columns={self.required_columns}, llm={self.llm})"
