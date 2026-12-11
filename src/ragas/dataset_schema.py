@@ -531,7 +531,8 @@ class EvaluationResult:
         cost_per_output_token : float, optional
             The cost per output token. Default is None.
         per_model_costs : dict of str to tuple of float, optional
-            The per model costs. Default is an empty dictionary.
+            The per model costs. Must include every recorded model when the
+            evaluation uses multiple models. Default is an empty dictionary.
 
         Returns
         -------
@@ -541,7 +542,8 @@ class EvaluationResult:
         Raises
         ------
         ValueError
-            If the cost callback handler is not provided.
+            If the cost callback handler is not provided or a recorded model is
+            missing from per_model_costs.
         """
         if self.cost_cb is None:
             raise ValueError(
