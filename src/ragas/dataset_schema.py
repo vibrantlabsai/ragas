@@ -423,6 +423,13 @@ class EvaluationResult:
         List of columns that are binary metrics. Default is an empty list.
     cost_cb : CostCallbackHandler, optional
         The callback handler for cost computation. Default is None.
+    judge_models : list of str, optional
+        The distinct model IDs the provider says served the judge calls in
+        this run, in first-seen order (see #3222). A configured name such as
+        `gpt-4o-mini` is an alias the provider can move to a new snapshot, so
+        the served ID is what makes two runs comparable over time. Empty when
+        no judge call recorded one, e.g. non-LLM metrics or a client without
+        `create_with_completion`.
     """
 
     scores: t.List[t.Dict[str, t.Any]]
@@ -432,6 +439,7 @@ class EvaluationResult:
     traces: t.List[t.Dict[str, t.Any]] = field(default_factory=list)
     ragas_traces: t.Dict[str, ChainRun] = field(default_factory=dict, repr=False)
     run_id: t.Optional[UUID] = None
+    judge_models: t.List[str] = field(default_factory=list)
 
     def __post_init__(self):
         # transform scores from list of dicts to dict of lists
@@ -492,6 +500,8 @@ class EvaluationResult:
         assert len(self.scores) == len(self.dataset)
         # convert both to pandas dataframes and concatenate
         scores_df = pd.DataFrame(self.scores)
+        if self.judge_models:
+            scores_df["judge_model"] = ", ".join(self.judge_models)
         dataset_df = self.dataset.to_pandas()
         return pd.concat([dataset_df, scores_df], axis=1)
 
