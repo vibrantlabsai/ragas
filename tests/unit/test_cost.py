@@ -229,3 +229,35 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+@pytest.fixture
+def multi_model_cost_cb():
+    cost_cb = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+    for model in ("gpt-4o", "gpt-4o-mini"):
+        cost_cb.on_llm_end(
+            openai_llm_result.model_copy(
+                update={
+                    "llm_output": {**openai_llm_result.llm_output, "model_name": model}
+                }
+            )
+        )
+    return cost_cb
+
+
+def test_cost_callback_handler_multiple_models(multi_model_cost_cb):
+    assert multi_model_cost_cb.total_cost(
+        per_model_costs={"gpt-4o": (0.1, 0.2), "gpt-4o-mini": (0.01, 0.02)}
+    ) == pytest.approx(3.3)
+
+
+@pytest.mark.parametrize("missing_model", ["gpt-4o", "gpt-4o-mini"])
+def test_cost_callback_handler_requires_all_model_costs(
+    multi_model_cost_cb, missing_model
+):
+    per_model_costs = {"gpt-4o": (0.1, 0.2), "gpt-4o-mini": (0.01, 0.02)}
+    del per_model_costs[missing_model]
+    with pytest.raises(
+        ValueError, match=f"Model {missing_model} not found in per_model_costs"
+    ):
+        multi_model_cost_cb.total_cost(per_model_costs=per_model_costs)

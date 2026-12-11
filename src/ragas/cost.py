@@ -211,9 +211,10 @@ class CostCallbackHandler(BaseCallbackHandler):
         else:
             total_cost = 0.0
             for model, usage in total_table.items():
-                if model in per_model_costs:
-                    cpit, cpot = per_model_costs[model]
-                    total_cost += usage.cost(cpit, cpot)
+                if model not in per_model_costs:
+                    raise ValueError(f"Model {model} not found in per_model_costs")
+                cpit, cpot = per_model_costs[model]
+                total_cost += usage.cost(cpit, cpot)
             return total_cost
 
     def total_tokens(self) -> t.Union[TokenUsage, t.List[TokenUsage]]:
