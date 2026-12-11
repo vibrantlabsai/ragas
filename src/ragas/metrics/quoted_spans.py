@@ -19,9 +19,11 @@ from __future__ import annotations
 import re
 from typing import Dict, Sequence
 
-# Allow line breaks inside quotes. Apostrophes within words cannot serve as
-# the opening or closing quote.
-_QUOTE_RE = re.compile(r"""(?:["`´]|(?<!\w)')(.*?)(?:["`´]|'(?!\w))""", re.DOTALL)
+# Allow wrapped quotations. An inch mark cannot open a quotation, and
+# apostrophes within words cannot delimit one.
+_QUOTE_RE = re.compile(
+    r"""(?:(?<!\d)"|[`´]|(?<!\w)')(.*?)(?:["`´]|'(?!\w))""", re.DOTALL
+)
 
 
 def _normalize(text: str) -> str:
