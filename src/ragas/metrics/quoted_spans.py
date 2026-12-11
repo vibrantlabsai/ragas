@@ -19,9 +19,11 @@ from __future__ import annotations
 import re
 from typing import Dict, Sequence
 
-# Regular expression to extract both straight and curly quoted spans.  Matches
-# pairs of quotes and captures the inner text.
-_QUOTE_RE = re.compile(r"[\"" "''`´](.*?)[\"" "''`´]")
+# Allow wrapped quotations. An inch mark cannot open a quotation, and
+# apostrophes within words cannot delimit one.
+_QUOTE_RE = re.compile(
+    r"""(?:(?<!\d)"|[`´]|(?<!\w)')(.*?)(?:["`´]|'(?!\w))""", re.DOTALL
+)
 
 
 def _normalize(text: str) -> str:
