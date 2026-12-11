@@ -33,7 +33,7 @@ class LocalJSONLBackend(BaseBackend):
         - Preserves Python data types (int, float, bool, None)
         - Automatic datetime/date serialization to ISO format
         - Supports nested dictionaries and lists
-        - Handles malformed JSON lines gracefully (skips with warning)
+        - Skips malformed JSON lines and non-object rows with a warning
         - UTF-8 encoding for international text
         - Compact JSON formatting (no extra whitespace)
 
@@ -112,13 +112,18 @@ class LocalJSONLBackend(BaseBackend):
                 try:
                     # Parse JSON line
                     json_obj = json.loads(line)
-                    # Deserialize datetime objects
-                    json_obj = self._deserialize_datetime(json_obj)
-                    data.append(json_obj)
                 except json.JSONDecodeError as e:
                     # Handle malformed JSON gracefully
                     print(f"Warning: Skipping malformed JSON on line {line_num}: {e}")
                     continue
+
+                if not isinstance(json_obj, dict):
+                    print(
+                        f"Warning: Skipping JSONL row on line {line_num}: expected a JSON object"
+                    )
+                    continue
+
+                data.append(self._deserialize_datetime(json_obj))
 
         return data
 

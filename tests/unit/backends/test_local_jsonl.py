@@ -471,6 +471,23 @@ class TestErrorHandling:
             print(f"Malformed JSONL failed to load: {e}")
             # This is acceptable behavior
 
+    @pytest.mark.parametrize("data_type", ["datasets", "experiments"])
+    def test_skips_non_object_rows(self, backend, data_type, capsys):
+        file_path = backend.root_dir / data_type / "mixed.jsonl"
+        file_path.parent.mkdir()
+        file_path.write_text(
+            '{"name": "first"}\nnull\n[1, 2]\n"text"\n42\n{"name": "last"}\n',
+            encoding="utf-8",
+        )
+
+        load = (
+            backend.load_dataset if data_type == "datasets" else backend.load_experiment
+        )
+        assert load("mixed") == [{"name": "first"}, {"name": "last"}]
+        warnings = capsys.readouterr().out
+        for line_num in range(2, 6):
+            assert f"line {line_num}: expected a JSON object" in warnings
+
 
 # Helper functions for debugging
 def print_jsonl_content(jsonl_backend, data_type, name):
