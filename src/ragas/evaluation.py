@@ -29,7 +29,12 @@ from ragas.exceptions import ExceptionInRunner
 from ragas.executor import Executor
 from ragas.integrations.helicone import helicone_config
 from ragas.llms import llm_factory
-from ragas.llms.base import BaseRagasLLM, InstructorBaseRagasLLM, LangchainLLMWrapper
+from ragas.llms.base import (
+    BaseRagasLLM,
+    InstructorBaseRagasLLM,
+    InstructorLLM,
+    LangchainLLMWrapper,
+)
 from ragas.metrics._answer_correctness import AnswerCorrectness
 from ragas.metrics._aspect_critic import AspectCritic
 from ragas.metrics.base import (
@@ -54,6 +59,25 @@ if t.TYPE_CHECKING:
     from ragas.cost import CostCallbackHandler, TokenUsageParser
 
 RAGAS_EVALUATION_CHAIN_NAME = "ragas evaluation"
+
+
+def _collect_judge_models(llm: t.Any, metrics: t.Sequence[Metric]) -> t.List[str]:
+    """Distinct served model IDs observed by the run's LLMs (see #3222).
+
+    The shared LLM is also assigned onto the metrics that had none, so the
+    same instance is usually reachable both ways — it is counted once. Only
+    `InstructorLLM` records served models; other LLM types contribute nothing.
+    """
+    models: t.List[str] = []
+    seen: t.Set[int] = set()
+    candidates = [llm] + [getattr(m, "llm", None) for m in metrics]
+    for candidate in candidates:
+        if isinstance(candidate, InstructorLLM) and id(candidate) not in seen:
+            seen.add(id(candidate))
+            for model in candidate.served_models:
+                if model not in models:
+                    models.append(model)
+    return models
 
 
 async def aevaluate(
@@ -323,6 +347,7 @@ async def aevaluate(
             ),
             ragas_traces=tracer.traces,
             run_id=_run_id,
+            judge_models=_collect_judge_models(llm, metrics),
         )
         if not evaluation_group_cm.ended:
             evaluation_rm.on_chain_end({"scores": result.scores})
