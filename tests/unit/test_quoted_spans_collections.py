@@ -171,6 +171,15 @@ class TestQuotedSpansAlignmentCollections:
         assert result.reason == "Matched 0/1 quoted spans"
 
     @pytest.mark.asyncio
+    async def test_inch_mark_before_citation_does_not_open_a_quote(self):
+        result = await QuotedSpansAlignment().ascore(
+            response='Use a 6" pipe for the installation.\nThe report says "the bridge opens tomorrow".',
+            retrieved_contexts=["The bridge opens tomorrow."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
+
+    @pytest.mark.asyncio
     async def test_partial_alignment(self):
         """Test partial match scenario."""
         metric = QuotedSpansAlignment()

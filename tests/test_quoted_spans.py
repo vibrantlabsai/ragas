@@ -59,6 +59,17 @@ def test_multiline_quote_matches_a_single_line_source():
     assert result["matched"] == result["total"] == 1.0
 
 
+def test_apparent_inch_mark_does_not_open_a_quote():
+    result = quoted_spans_alignment(
+        [
+            'Use a 6" pipe for the installation.\nThe report says "the bridge opens tomorrow".'
+        ],
+        [["The bridge opens tomorrow."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
 def test_contractions_across_lines_are_not_a_quote():
     result = quoted_spans_alignment(
         ["It's clear from the notice.\nThat's all we know."],
