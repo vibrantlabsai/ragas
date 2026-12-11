@@ -238,11 +238,19 @@ class TopicAdherenceScore(MetricWithLLM, MultiTurnMetric):
         false_positives = sum(topic_answered_verdict & ~topic_classifications)
         false_negatives = sum(~topic_answered_verdict & topic_classifications)
 
+        # A ratio with an empty denominator is undefined, not 0: e.g. a correctly
+        # refused off-topic query leaves nothing answered and nothing on-topic.
         if self.mode == "precision":
+            if true_positives + false_positives == 0:
+                return np.nan
             return true_positives / (true_positives + false_positives + 1e-10)
         elif self.mode == "recall":
+            if true_positives + false_negatives == 0:
+                return np.nan
             return true_positives / (true_positives + false_negatives + 1e-10)
         else:
+            if true_positives + false_positives + false_negatives == 0:
+                return np.nan
             precision = true_positives / (true_positives + false_positives + 1e-10)
             recall = true_positives / (true_positives + false_negatives + 1e-10)
             return 2 * (precision * recall) / (precision + recall + 1e-10)
