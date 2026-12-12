@@ -4,9 +4,10 @@ import typing as t
 
 import pytest
 
-from ragas.testset.graph import KnowledgeGraph, Node, NodeType
-from ragas.testset.transforms.base import BaseGraphTransformation
+from ragas.testset.graph import KnowledgeGraph, Node, NodeType, Relationship
+from ragas.testset.transforms.base import BaseGraphTransformation, Extractor, Splitter
 from ragas.testset.transforms.engine import Parallel, apply_transforms, get_desc
+from ragas.testset.transforms.splitters import HeadlineSplitter
 
 
 class DummyTransformation(BaseGraphTransformation):
@@ -128,3 +129,104 @@ def test_apply_transforms_invalid():
     kg = KnowledgeGraph()
     with pytest.raises(ValueError):
         apply_transforms(kg, 123)  # type: ignore
+
+
+class CountingExtractor(Extractor):
+    def __init__(self, property_name: str = "summary"):
+        super().__init__()
+        self.property_name = property_name
+        self.call_count = 0
+
+    async def extract(self, node: Node) -> t.Tuple[str, t.Any]:
+        self.call_count += 1
+        return self.property_name, f"extracted-{self.call_count}"
+
+
+def test_apply_transforms_headline_splitter_does_not_duplicate_short_node():
+    doc = Node(
+        type=NodeType.DOCUMENT,
+        properties={"page_content": "Short document content.", "headlines": []},
+    )
+    kg = KnowledgeGraph(nodes=[doc])
+
+    apply_transforms(kg, HeadlineSplitter(min_tokens=500))
+
+    assert len(kg.nodes) == 1
+    assert kg.nodes[0].id == doc.id
+    assert kg.relationships == []
+
+
+def test_apply_transforms_headline_splitter_does_not_duplicate_single_chunk_node():
+    doc = Node(
+        type=NodeType.DOCUMENT,
+        properties={"page_content": "word " * 600, "headlines": []},
+    )
+    kg = KnowledgeGraph(nodes=[doc])
+    extractor = CountingExtractor()
+
+    apply_transforms(kg, [HeadlineSplitter(min_tokens=500, max_tokens=1000), extractor])
+
+    assert len(kg.nodes) == 1
+    assert kg.nodes[0].id == doc.id
+    assert extractor.call_count == 1
+    assert doc.get_property("summary") == "extracted-1"
+
+
+def test_apply_transforms_headline_splitter_adds_new_chunks_without_duplicating_unsplit_docs():
+    splittable_doc = Node(
+        type=NodeType.DOCUMENT,
+        properties={
+            "page_content": (
+                "Section One\n"
+                + "alpha beta gamma delta epsilon zeta eta theta iota kappa. " * 2
+                + "\nSection Two\n"
+                + "lambda mu nu xi omicron pi rho sigma tau upsilon. " * 2
+            ),
+            "headlines": ["Section One", "Section Two"],
+        },
+    )
+    unsplit_doc = Node(
+        type=NodeType.DOCUMENT,
+        properties={"page_content": "Too short to split.", "headlines": []},
+    )
+    kg = KnowledgeGraph(nodes=[splittable_doc, unsplit_doc])
+
+    apply_transforms(kg, HeadlineSplitter(min_tokens=10, max_tokens=100))
+
+    node_ids = [n.id for n in kg.nodes]
+    assert len(node_ids) == len(set(node_ids))
+    assert node_ids.count(splittable_doc.id) == 1
+    assert node_ids.count(unsplit_doc.id) == 1
+
+    chunk_nodes = [n for n in kg.nodes if n.type == NodeType.CHUNK]
+    assert len(chunk_nodes) == 2
+    child_rels = [r for r in kg.relationships if r.type == "child"]
+    next_rels = [r for r in kg.relationships if r.type == "next"]
+    assert len(child_rels) == 2
+    assert len(next_rels) == 1
+
+
+def test_apply_transforms_splitter_deduplicates_existing_and_duplicate_outputs():
+    original = Node(type=NodeType.DOCUMENT, properties={"page_content": "doc"})
+    chunk = Node(type=NodeType.CHUNK, properties={"page_content": "chunk"})
+    existing_rel = Relationship(source=original, target=original, type="self_ref")
+    new_rel = Relationship(source=original, target=chunk, type="child")
+    kg = KnowledgeGraph(nodes=[original], relationships=[existing_rel])
+
+    class DuplicateEmittingSplitter(Splitter):
+        async def split(
+            self, node: Node
+        ) -> t.Tuple[t.List[Node], t.List[Relationship]]:
+            if node.id == original.id:
+                return (
+                    [node, node.model_copy(), chunk, chunk],
+                    [existing_rel, new_rel, new_rel],
+                )
+            return [node], []
+
+    splitter = DuplicateEmittingSplitter()
+    apply_transforms(kg, splitter)
+    apply_transforms(kg, splitter)
+
+    assert [n.id for n in kg.nodes] == [original.id, chunk.id]
+    assert [r.id for r in kg.relationships] == [existing_rel.id, new_rel.id]
