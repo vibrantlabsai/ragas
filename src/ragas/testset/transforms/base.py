@@ -306,10 +306,21 @@ class Splitter(BaseGraphTransformation):
             A sequence of coroutines to be executed in parallel.
         """
 
+        existing_node_ids = {existing_node.id for existing_node in kg.nodes}
+        existing_relationship_ids = {
+            existing_rel.id for existing_rel in kg.relationships
+        }
+
         async def apply_split(node: Node):
             nodes, relationships = await self.split(node)
-            kg.nodes.extend(nodes)
-            kg.relationships.extend(relationships)
+            for new_node in nodes:
+                if new_node.id not in existing_node_ids:
+                    existing_node_ids.add(new_node.id)
+                    kg.nodes.append(new_node)
+            for new_rel in relationships:
+                if new_rel.id not in existing_relationship_ids:
+                    existing_relationship_ids.add(new_rel.id)
+                    kg.relationships.append(new_rel)
 
         filtered = self.filter(kg)
         plan = [apply_split(node) for node in filtered.nodes]
