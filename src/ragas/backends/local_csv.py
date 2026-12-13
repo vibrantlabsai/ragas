@@ -62,7 +62,7 @@ class LocalCSVBackend(BaseBackend):
                 f"No {data_type[:-1]} named '{name}' found at {file_path}"
             )
 
-        with open(file_path, "r", newline="", encoding="utf-8") as f:
+        with open(file_path, "r", newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             return list(reader)
 
