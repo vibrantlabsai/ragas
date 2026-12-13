@@ -216,6 +216,44 @@ def test_azure_ai_edge_cases():
     )
 
 
+def test_missing_usage_is_not_a_zero_cost_run():
+    handler = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+
+    with pytest.raises(ValueError, match="No token usage was recorded"):
+        handler.total_cost(cost_per_input_token=0.1)
+    with pytest.raises(ValueError, match="No token usage was recorded"):
+        handler.total_tokens()
+
+    handler.on_llm_end(
+        LLMResult(
+            generations=[],
+            llm_output={"token_usage": {"prompt_tokens": 0, "completion_tokens": 0}},
+        )
+    )
+    assert handler.total_tokens() == TokenUsage(input_tokens=0, output_tokens=0)
+    assert handler.total_cost(cost_per_input_token=0.1) == 0.0
+
+
+def test_cost_callback_groups_usage_by_model():
+    handler = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+    handler.on_llm_end(openai_llm_result)
+    handler.on_llm_end(
+        LLMResult(
+            generations=[],
+            llm_output={"model_name": "second", "token_usage": {"prompt_tokens": 5}},
+        )
+    )
+    handler.on_llm_end(openai_llm_result)
+
+    assert handler.total_tokens() == [
+        TokenUsage(input_tokens=20, output_tokens=20, model="gpt-4o"),
+        TokenUsage(input_tokens=5, output_tokens=0, model="second"),
+    ]
+    assert handler.total_cost(
+        per_model_costs={"gpt-4o": (0.1, 0.2), "second": (0.2, 0.1)}
+    ) == pytest.approx(7.0)
+
+
 def test_cost_callback_handler():
     cost_cb = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
     cost_cb.on_llm_end(openai_llm_result)
