@@ -12,6 +12,7 @@ from .util import (
     RubricScoreOutput,
     RubricScorePrompt,
     format_rubrics,
+    validate_rubric_score,
 )
 
 if t.TYPE_CHECKING:
@@ -29,7 +30,7 @@ class DomainSpecificRubrics(BaseMetric):
     The metric works by:
     1. Taking the input, response, and optionally reference/contexts
     2. Using an LLM to evaluate the response against the rubric criteria
-    3. Returning a score (1-5) with detailed feedback
+    3. Returning a score (1-5 by default) with detailed feedback
 
     Score interpretation (default rubrics):
     - Score 1: Response is entirely incorrect or irrelevant
@@ -128,7 +129,10 @@ class DomainSpecificRubrics(BaseMetric):
             reference: The reference/ground truth answer
 
         Returns:
-            MetricResult with score (1-5) and feedback as reason
+            MetricResult with the rubric score and feedback as reason
+
+        Raises:
+            ValueError: If the judge returns a score outside the rubric's scale
         """
         prompt_input = RubricScoreInput(
             user_input=user_input,
@@ -143,6 +147,7 @@ class DomainSpecificRubrics(BaseMetric):
             prompt_str, RubricScoreOutput
         )
 
+        validate_rubric_score(result.score, self.rubrics)
         return MetricResult(value=float(result.score), reason=result.feedback)
 
 

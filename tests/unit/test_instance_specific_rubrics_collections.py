@@ -289,3 +289,28 @@ class TestInstanceSpecificRubricsCollections:
         )
 
         assert result.value == 3.0
+
+    @pytest.mark.parametrize(
+        "rubrics",
+        [
+            {
+                "score1_description": "Poor",
+                "score2_description": "Average",
+                "score3_description": "Excellent",
+            },
+            {"0": "Incorrect", "1": "Correct"},
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_score_uses_per_sample_rubric(
+        self, mock_llm, sample_rubrics, rubrics
+    ):
+        metric = InstanceSpecificRubrics(llm=mock_llm)
+        mock_llm.agenerate.return_value = InstanceRubricScoreOutput(
+            feedback="Excellent", score=5
+        )
+
+        result = await metric.ascore(response="Test", rubrics=sample_rubrics)
+        assert result.value == 5.0
+        with pytest.raises(ValueError, match="rubric"):
+            await metric.ascore(response="Test", rubrics=rubrics)

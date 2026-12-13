@@ -3,6 +3,7 @@
 import typing as t
 
 from ragas.metrics.collections.base import BaseMetric
+from ragas.metrics.collections.domain_specific_rubrics.util import validate_rubric_score
 from ragas.metrics.result import MetricResult
 
 from .util import (
@@ -98,7 +99,7 @@ class InstanceSpecificRubrics(BaseMetric):
             MetricResult with score and feedback as reason
 
         Raises:
-            ValueError: If rubrics is not provided
+            ValueError: If rubrics is missing or the judge returns an unlisted score
         """
         if not rubrics:
             raise ValueError(
@@ -119,4 +120,5 @@ class InstanceSpecificRubrics(BaseMetric):
             prompt_str, InstanceRubricScoreOutput
         )
 
+        validate_rubric_score(result.score, rubrics)
         return MetricResult(value=float(result.score), reason=result.feedback)

@@ -248,3 +248,34 @@ class TestDomainSpecificRubricsCollections:
         """Test that allowed values are set to 1-5 range."""
         metric = DomainSpecificRubrics(llm=mock_llm)
         assert metric.allowed_values == (1.0, 5.0)
+
+    @pytest.mark.parametrize("score", [0, 6])
+    @pytest.mark.asyncio
+    async def test_rejects_scores_outside_default_rubric(self, mock_llm, score):
+        mock_llm.agenerate.return_value = RubricScoreOutput(feedback="OK", score=score)
+        metric = DomainSpecificRubrics(llm=mock_llm)
+
+        with pytest.raises(ValueError, match="rubric"):
+            await metric.ascore(response="Test")
+
+    @pytest.mark.asyncio
+    async def test_preserves_free_form_rubrics(self, mock_llm):
+        metric = DomainSpecificRubrics(llm=mock_llm, rubrics={"quality": "Rate 1 to 3"})
+        mock_llm.agenerate.return_value = RubricScoreOutput(feedback="Good", score=3)
+
+        assert (await metric.ascore(response="Test")).value == 3.0
+
+    @pytest.mark.asyncio
+    async def test_custom_rubric_only_accepts_listed_scores(self, mock_llm):
+        metric = DomainSpecificRubrics(
+            llm=mock_llm,
+            rubrics={"score0_description": "Fail", "score2_description": "Pass"},
+        )
+        mock_llm.agenerate.side_effect = [
+            RubricScoreOutput(feedback="Fail", score=0),
+            RubricScoreOutput(feedback="Partial", score=1),
+        ]
+
+        assert (await metric.ascore(response="Test")).value == 0.0
+        with pytest.raises(ValueError, match="rubric"):
+            await metric.ascore(response="Test")
