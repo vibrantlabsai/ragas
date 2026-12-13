@@ -122,6 +122,20 @@ class TestBasicFunctionality:
         assert dataset_path.name == "test_dataset.csv"
         assert experiment_path.name == "test_experiment.csv"
 
+    @pytest.mark.parametrize("kind", ["dataset", "experiment"])
+    def test_load_csv_with_utf8_bom(self, backend, kind):
+        """A spreadsheet's byte order mark must not become part of user_input."""
+        path = backend.root_dir / f"{kind}s" / "qa.csv"
+        path.parent.mkdir()
+        path.write_text(
+            "user_input,reference\nCapital of France?,Paris\n", encoding="utf-8-sig"
+        )
+
+        load = backend.load_dataset if kind == "dataset" else backend.load_experiment
+        assert load("qa") == [
+            {"user_input": "Capital of France?", "reference": "Paris"}
+        ]
+
     def test_save_and_load_simple_data(self, backend, simple_data):
         """Test basic save and load cycle with simple data."""
         # Save dataset
