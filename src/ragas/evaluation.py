@@ -145,12 +145,17 @@ async def aevaluate(
 
     seen_names: set[str] = set()
     for metric in metrics:
-        if metric.name in seen_names:
+        key = (
+            f"{metric.name}(mode={metric.mode})"
+            if isinstance(metric, ModeMetric)  # type: ignore
+            else metric.name
+        )
+        if key in seen_names:
             raise ValueError(
-                f"Duplicate metric name '{metric.name}' found in metrics. "
+                f"Duplicate metric name '{key}' found in metrics. "
                 "Each metric must have a unique name."
             )
-        seen_names.add(metric.name)
+        seen_names.add(key)
 
     if isinstance(dataset, Dataset):
         # remap column names from the dataset

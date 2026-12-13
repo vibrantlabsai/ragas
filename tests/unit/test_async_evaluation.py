@@ -215,3 +215,118 @@ class TestAsyncIntegration:
                                 # We expect other exceptions due to mocking, but not RuntimeError
                                 assert "event loop" not in str(e).lower()
                                 assert "nest_asyncio" not in str(e).lower()
+
+
+class TestDuplicateMetricNames:
+    """Test duplicate metric name validation in aevaluate and evaluate."""
+
+    @staticmethod
+    def _make_metric(name: str, mode: str | None = None):
+        if mode is not None:
+            from ragas.metrics.base import ModeMetric
+
+            m = MagicMock(spec=ModeMetric)
+            m.name = name
+            m.mode = mode
+            m.init = MagicMock()
+            return m
+
+        m = MagicMock()
+        m.name = name
+        m.init = MagicMock()
+        return m
+
+    @pytest.mark.asyncio
+    async def test_aevaluate_rejects_duplicate_metric_names_before_init_or_executor(self):
+        from ragas import aevaluate
+
+        m1 = self._make_metric("dup_metric")
+        m2 = self._make_metric("dup_metric")
+
+        with patch("ragas.evaluation.Executor") as mock_executor_cls:
+            with pytest.raises(ValueError, match="Duplicate metric name 'dup_metric'"):
+                await aevaluate(
+                    dataset=MagicMock(),
+                    metrics=[m1, m2],
+                    show_progress=False,
+                )
+
+        m1.init.assert_not_called()
+        m2.init.assert_not_called()
+        mock_executor_cls.assert_not_called()
+
+    def test_evaluate_rejects_duplicate_metric_names(self):
+        from ragas import evaluate
+
+        m1 = self._make_metric("dup_metric")
+        m2 = self._make_metric("dup_metric")
+
+        with patch("ragas.evaluation.Executor") as mock_executor_cls:
+            with pytest.raises(ValueError, match="Duplicate metric name 'dup_metric'"):
+                evaluate(
+                    dataset=MagicMock(),
+                    metrics=[m1, m2],
+                    show_progress=False,
+                    allow_nest_asyncio=False,
+                )
+
+        m1.init.assert_not_called()
+        m2.init.assert_not_called()
+        mock_executor_cls.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_aevaluate_allows_mode_metrics_with_different_modes(self):
+        from ragas import aevaluate
+        from ragas.dataset_schema import SingleTurnSample
+
+        m1 = self._make_metric("noise_sensitivity", mode="relevant")
+        m2 = self._make_metric("noise_sensitivity", mode="irrelevant")
+        m1.single_turn_ascore = AsyncMock(return_value=0.2)
+        m2.single_turn_ascore = AsyncMock(return_value=0.8)
+
+        mock_dataset = MagicMock()
+        mock_dataset.get_sample_type.return_value = SingleTurnSample
+        sample = MagicMock()
+        sample.model_dump.return_value = {}
+        mock_dataset.__iter__ = lambda self: iter([sample])
+
+        with patch("ragas.evaluation.Executor") as mock_executor_cls:
+            mock_executor = MagicMock()
+            mock_executor.aresults = AsyncMock(return_value=[0.2, 0.8])
+            mock_executor_cls.return_value = mock_executor
+
+            with patch("ragas.evaluation.new_group", return_value=(MagicMock(), MagicMock(ended=True))):
+                with patch("ragas.evaluation.EvaluationResult") as mock_result_cls:
+                    await aevaluate(
+                        dataset=mock_dataset,
+                        metrics=[m1, m2],
+                        show_progress=False,
+                    )
+
+        scores = mock_result_cls.call_args.kwargs["scores"]
+        assert scores == [
+            {
+                "noise_sensitivity(mode=relevant)": 0.2,
+                "noise_sensitivity(mode=irrelevant)": 0.8,
+            }
+        ]
+
+    @pytest.mark.asyncio
+    async def test_aevaluate_rejects_mode_metrics_with_same_mode(self):
+        from ragas import aevaluate
+
+        m1 = self._make_metric("noise_sensitivity", mode="relevant")
+        m2 = self._make_metric("noise_sensitivity", mode="relevant")
+
+        with patch("ragas.evaluation.Executor") as mock_executor_cls:
+            with pytest.raises(
+                ValueError,
+                match=r"Duplicate metric name 'noise_sensitivity\(mode=relevant\)'",
+            ):
+                await aevaluate(
+                    dataset=MagicMock(),
+                    metrics=[m1, m2],
+                    show_progress=False,
+                )
+
+        mock_executor_cls.assert_not_called()
