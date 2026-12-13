@@ -507,7 +507,7 @@ class EvaluationResult:
         Raises
         ------
         ValueError
-            If the cost callback handler is not provided.
+            If the cost callback handler is missing or no token usage was recorded.
         """
         if self.cost_cb is None:
             raise ValueError(
@@ -541,7 +541,7 @@ class EvaluationResult:
         Raises
         ------
         ValueError
-            If the cost callback handler is not provided.
+            If the cost callback handler is missing or no token usage was recorded.
         """
         if self.cost_cb is None:
             raise ValueError(

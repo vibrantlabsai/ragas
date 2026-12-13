@@ -166,6 +166,21 @@ class CostCallbackHandler(BaseCallbackHandler):
     def on_llm_end(self, response: LLMResult, **kwargs: t.Any):
         self.usage_data.append(self.token_usage_parser(response))
 
+    def _usage_by_model(self) -> t.Dict[str, TokenUsage]:
+        if not self.usage_data:
+            raise ValueError(
+                "No token usage was recorded. Check that your LLM forwards "
+                "callbacks to the token usage parser."
+            )
+
+        total_table: t.Dict[str, TokenUsage] = {}
+        for usage in self.usage_data:
+            if usage.model in total_table:
+                total_table[usage.model] += usage
+            else:
+                total_table[usage.model] = usage
+        return total_table
+
     def total_cost(
         self,
         cost_per_input_token: t.Optional[float] = None,
@@ -181,14 +196,7 @@ class CostCallbackHandler(BaseCallbackHandler):
                 "No cost table or cost per token provided. Please provide a cost table if using multiple models or cost per token if using a single model"
             )
 
-        # sum up everything
-        first_usage = self.usage_data[0]
-        total_table: t.Dict[str, TokenUsage] = {first_usage.model: first_usage}
-        for usage in self.usage_data[1:]:
-            if usage.model in total_table:
-                total_table[usage.model] += usage
-            else:
-                total_table[usage.model] = usage
+        total_table = self._usage_by_model()
 
         # caculate total cost
         # if only one model is used
@@ -220,13 +228,7 @@ class CostCallbackHandler(BaseCallbackHandler):
         """
         Return the sum of tokens used by the callback handler
         """
-        first_usage = self.usage_data[0]
-        total_table: t.Dict[str, TokenUsage] = {first_usage.model: first_usage}
-        for usage in self.usage_data[1:]:
-            if usage.model in total_table:
-                total_table[usage.model] += usage
-            else:
-                total_table[usage.model] = usage
+        total_table = self._usage_by_model()
 
         if len(total_table) == 1:
             return list(total_table.values())[0]
