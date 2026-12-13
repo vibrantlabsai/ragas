@@ -107,7 +107,11 @@ class DataCompyScore(BaseMetric):
         compare = self._Compare(reference_df, response_df, on_index=True)
 
         if self.mode == "rows":
-            matching_rows = compare.count_matching_rows()
+            # DataComPy reduces the shared columns with all(), which can
+            # count every aligned row as a match when there are no columns.
+            matching_rows = (
+                compare.count_matching_rows() if compare.intersect_columns() else 0
+            )
             recall = (
                 matching_rows / reference_df.shape[0]
                 if reference_df.shape[0] > 0

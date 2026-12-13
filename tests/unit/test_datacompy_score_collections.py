@@ -60,6 +60,32 @@ class TestDataCompyScoreCollections:
         assert result.value == 1.0
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("score_type", ["precision", "recall", "f1"])
+    @pytest.mark.parametrize(
+        "response",
+        ["cost\n900\n800", "cost\n900", "cost\n900\n800\n700"],
+        ids=["same-length", "shorter", "longer"],
+    )
+    async def test_rows_without_shared_columns(self, score_type, response):
+        metric = DataCompyScore(mode="rows", metric=score_type)
+
+        result = await metric.ascore(reference="hours\n4\n7", response=response)
+
+        assert result.value == 0.0
+        assert "Precision: 0.0000" in result.reason
+        assert "Recall: 0.0000" in result.reason
+
+    @pytest.mark.asyncio
+    async def test_rows_still_compare_shared_columns(self):
+        metric = DataCompyScore(mode="rows")
+
+        result = await metric.ascore(
+            reference="site,hours\nA,4\nB,7", response="SITE,cost\nA,900\nC,800"
+        )
+
+        assert result.value == 0.5
+
+    @pytest.mark.asyncio
     async def test_partial_match_rows_f1(self):
         """Test partial match with row comparison returning F1 score."""
         metric = DataCompyScore(mode="rows", metric="f1")
