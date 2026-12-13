@@ -11,6 +11,15 @@ from pydantic import BaseModel, ValidationError
 from ragas.backends.local_csv import LocalCSVBackend
 
 
+def test_load_dataset_with_utf8_bom(tmp_path: Path):
+    path = tmp_path / "datasets" / "questions.csv"
+    path.parent.mkdir()
+    path.write_text("question,answer\n城市,杭州\n", encoding="utf-8-sig")
+
+    backend = LocalCSVBackend(str(tmp_path))
+    assert backend.load_dataset("questions") == [{"question": "城市", "answer": "杭州"}]
+
+
 # Test BaseModel classes
 class SimpleTestModel(BaseModel):
     name: str

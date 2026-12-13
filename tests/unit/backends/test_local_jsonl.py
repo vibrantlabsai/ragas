@@ -12,6 +12,15 @@ from pydantic import BaseModel
 from ragas.backends.local_jsonl import LocalJSONLBackend
 
 
+def test_load_experiment_with_utf8_bom(tmp_path: Path):
+    path = tmp_path / "experiments" / "answers.jsonl"
+    path.parent.mkdir()
+    path.write_text('{"id": 1}\n{"id": 2}\n', encoding="utf-8-sig")
+
+    backend = LocalJSONLBackend(str(tmp_path))
+    assert backend.load_experiment("answers") == [{"id": 1}, {"id": 2}]
+
+
 # Test BaseModel classes
 class SimpleTestModel(BaseModel):
     name: str
