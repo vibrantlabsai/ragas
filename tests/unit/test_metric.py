@@ -338,3 +338,33 @@ def test_metric_prompt_conversion():
 
     # After __post_init__, prompt should be converted to Prompt object
     assert hasattr(metric.prompt, "format")
+
+
+class TestRankingMetricCorrelation:
+    """RankingMetric.get_correlation must not silently truncate mismatched inputs."""
+
+    @pytest.fixture
+    def ranking_metric(self):
+        from ragas.metrics import RankingMetric
+
+        return RankingMetric(
+            name="ranking", prompt="Rank these: {items}", allowed_values=2
+        )
+
+    @pytest.mark.parametrize(
+        "gold_labels, predictions",
+        [
+            ([["a", "b"], ["c", "d"]], [["a", "b"]]),
+            ([["a", "b"]], [["a", "b"], ["c", "d"]]),
+        ],
+    )
+    def test_mismatched_lengths_raise(self, ranking_metric, gold_labels, predictions):
+        with pytest.raises(ValueError, match="must have the same length"):
+            ranking_metric.get_correlation(gold_labels, predictions)
+
+    def test_empty_lists_raise(self, ranking_metric):
+        with pytest.raises(ValueError, match="must not be empty"):
+            ranking_metric.get_correlation([], [])
+
+    def test_equal_length_identical_rankings(self, ranking_metric):
+        assert ranking_metric.get_correlation([["a", "b"]], [["a", "b"]]) == 1.0
