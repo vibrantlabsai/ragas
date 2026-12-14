@@ -1,3 +1,4 @@
+import json
 import typing as t
 from dataclasses import dataclass, field
 
@@ -110,6 +111,73 @@ def test_metrics_with_definition(metric):
     m.definition = "this is a new definition"
     assert m.definition == "this is a new definition"
     assert "this is a new definition" in m.single_turn_prompt.instruction
+
+
+@pytest.mark.parametrize(
+    "invalid_fields",
+    [
+        pytest.param(
+            {"prompt_output": {"reason": "invalid", "verdict": "not an integer"}},
+            id="invalid-original-output",
+        ),
+        pytest.param({"edited_output": {}}, id="invalid-edited-output"),
+        pytest.param({"prompt_input": {"user_input": []}}, id="invalid-input"),
+    ],
+)
+def test_train_keeps_valid_demonstration_pairs(
+    tmp_path, monkeypatch, fake_embedding, invalid_fields
+):
+    from ragas.config import DemonstrationConfig
+
+    monkeypatch.setattr(fake_embedding, "embed_query", lambda _: [1.0])
+    metric = AspectCritic(name="correctness", definition="Is the response correct?")
+    prompt_name = metric.single_turn_prompt.name
+    annotations = [
+        {
+            "prompt_input": {"user_input": "before"},
+            "prompt_output": {"reason": "original before", "verdict": 0},
+            "edited_output": {"reason": "corrected before", "verdict": 1},
+        },
+        {
+            "prompt_input": {"user_input": "invalid"},
+            "prompt_output": {"reason": "original invalid", "verdict": 1},
+            **invalid_fields,
+        },
+        {
+            "prompt_input": {"user_input": "after"},
+            "prompt_output": {"reason": "original after", "verdict": 0},
+        },
+    ]
+    path = tmp_path / "annotations.json"
+    path.write_text(
+        json.dumps(
+            {
+                metric.name: [
+                    {
+                        "metric_input": {},
+                        "metric_output": 0.0,
+                        "is_accepted": True,
+                        "prompts": {prompt_name: annotation},
+                    }
+                    for annotation in annotations
+                ]
+            }
+        )
+    )
+
+    metric.train(
+        str(path), demonstration_config=DemonstrationConfig(embedding=fake_embedding)
+    )
+
+    prompt = metric.get_prompts()[prompt_name]
+    examples = prompt.example_store.get_examples(prompt.input_model(user_input="query"))
+    assert sorted(
+        (question.user_input, answer.reason, answer.verdict)
+        for question, answer in examples
+    ) == [
+        ("after", "original after", 0),
+        ("before", "corrected before", 1),
+    ]
 
 
 def test_ignored_columns():

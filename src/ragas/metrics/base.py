@@ -263,27 +263,23 @@ class MetricWithLLM(Metric, PromptMixin):
                 pydantic_prompt.input_model,
                 pydantic_prompt.output_model,
             )
-            # convert annotations into examples
-            input_examples, output_examples = [], []
+            examples = []
             for i, prompt_annotation in enumerate(prompt_annotation_list):
                 try:
-                    input_examples.append(
-                        input_model.model_validate(prompt_annotation.prompt_input)
+                    input_example = input_model.model_validate(
+                        prompt_annotation.prompt_input
                     )
-                    # use the edited output if it is provided
-                    if prompt_annotation.edited_output is not None:
-                        output_examples.append(
-                            output_model.model_validate(prompt_annotation.edited_output)
-                        )
-                    else:
-                        output_examples.append(
-                            output_model.model_validate(prompt_annotation.prompt_output)
-                        )
+                    output = (
+                        prompt_annotation.edited_output
+                        if prompt_annotation.edited_output is not None
+                        else prompt_annotation.prompt_output
+                    )
+                    output_example = output_model.model_validate(output)
+                    examples.append((input_example, output_example))
                 except ValidationError as e:
                     logger.warning(
                         f"Skipping prompt '{prompt_name}' example {i} because of validation error: {e}"
                     )
-                    continue
             embedding_model = demonstration_config.embedding
             few_shot_prompt = FewShotPydanticPrompt.from_pydantic_prompt(
                 pydantic_prompt=pydantic_prompt,
@@ -294,11 +290,8 @@ class MetricWithLLM(Metric, PromptMixin):
             few_shot_prompt.top_k_for_examples = demonstration_config.top_k
             few_shot_prompt.threshold_for_examples = demonstration_config.threshold
 
-            # add examples to the few shot prompt
             for input_example, output_example in tqdm(
-                zip(input_examples, output_examples),
-                total=len(input_examples),
-                desc=f"Few-shot examples [{prompt_name}]",
+                examples, desc=f"Few-shot examples [{prompt_name}]"
             ):
                 few_shot_prompt.add_example(input_example, output_example)
             prompts[prompt_name] = few_shot_prompt
