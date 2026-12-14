@@ -217,9 +217,22 @@ class TestRankingMetric:
         assert result.value == [1, 0]
         assert result.reason is None
 
-    def test_ranking_metric_get_correlation_rejects_mismatched_and_empty_inputs(self):
+    def test_ranking_metric_get_correlation_rejects_mismatched_and_empty_inputs(
+        self, monkeypatch
+    ):
         """get_correlation must reject mismatched or empty gold/prediction lists."""
+        import sys
+        import types
+
         from ragas.metrics import RankingMetric
+
+        sklearn_mod = types.ModuleType("sklearn")
+        sklearn_metrics = types.ModuleType("sklearn.metrics")
+        sklearn_metrics.cohen_kappa_score = lambda gold, pred, weights=None: (
+            1.0 if gold == pred else 0.0
+        )
+        monkeypatch.setitem(sys.modules, "sklearn", sklearn_mod)
+        monkeypatch.setitem(sys.modules, "sklearn.metrics", sklearn_metrics)
 
         metric = RankingMetric(name="ranking", prompt="Rank: {x}", allowed_values=2)
 
