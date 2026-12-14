@@ -217,6 +217,23 @@ class TestRankingMetric:
         assert result.value == [1, 0]
         assert result.reason is None
 
+    def test_ranking_metric_get_correlation_rejects_mismatched_and_empty_inputs(self):
+        """get_correlation must reject mismatched or empty gold/prediction lists."""
+        from ragas.metrics import RankingMetric
+
+        metric = RankingMetric(name="ranking", prompt="Rank: {x}", allowed_values=2)
+
+        with pytest.raises(ValueError, match="same length"):
+            metric.get_correlation([["a", "b"], ["c", "d"]], [["a", "b"]])
+
+        with pytest.raises(ValueError, match="same length"):
+            metric.get_correlation([["a", "b"]], [["a", "b"], ["c", "d"]])
+
+        with pytest.raises(ValueError, match="must not be empty"):
+            metric.get_correlation([], [])
+
+        assert metric.get_correlation([["a", "b"]], [["a", "b"]]) == 1.0
+
 
 class TestDirectCallable:
     """Test that decorated metrics are directly callable using the original function."""

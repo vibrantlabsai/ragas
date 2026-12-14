@@ -88,12 +88,20 @@ class RankingMetric(SimpleLLMMetric, RankingValidator):
                 "Please install it with `pip install scikit-learn`."
             )
 
+        if len(gold_labels) != len(predictions):
+            raise ValueError(
+                f"gold_labels and predictions must have the same length, "
+                f"got {len(gold_labels)} and {len(predictions)}."
+            )
+        if not gold_labels:
+            raise ValueError("gold_labels and predictions must not be empty.")
+
         kappa_scores = []
         for gold_item, prediction in zip(gold_labels, predictions):
             kappa = cohen_kappa_score(gold_item, prediction, weights="quadratic")
             kappa_scores.append(kappa)
 
-        return sum(kappa_scores) / len(kappa_scores) if kappa_scores else 0.0
+        return sum(kappa_scores) / len(kappa_scores)
 
     @classmethod
     def load(
