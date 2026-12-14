@@ -48,3 +48,13 @@ def test_no_quotes_returns_zero_with_zero_denominator():
     result = quoted_spans_alignment(answers, sources)
     assert result["citation_alignment_quoted_spans"] == 0.0
     assert result["total"] == 0.0
+
+
+def test_multiline_quoted_span():
+    """Quoted spans containing line breaks should still be extracted and matched."""
+    answers = ['"the bridge\nopens tomorrow"']
+    sources = [["the bridge opens tomorrow"]]
+    result = quoted_spans_alignment(answers, sources)
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == 1.0
+    assert result["total"] == 1.0
