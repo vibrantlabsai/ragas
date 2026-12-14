@@ -146,6 +146,28 @@ def test_evaluate_rejects_duplicate_metric_names():
         evaluate(ds, metrics=[MockMetric(), MockMetric()], llm=None, embeddings=None, show_progress=False)
 
 
+def test_evaluate_rejects_duplicate_metric_names_on_hf_dataset():
+    from ragas import evaluate
+    from ragas.metrics.base import SingleTurnMetric
+
+    @dataclass
+    class MockMetric(SingleTurnMetric):
+        name: str = "judge"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 1.0
+
+    ds = Dataset.from_dict({"question": ["q"], "answer": ["a"]})
+    with pytest.raises(ValueError, match="Duplicate metric names found"):
+        evaluate(ds, metrics=[MockMetric(), MockMetric()], llm=None, embeddings=None, show_progress=False)
+
+
 def test_column_remap_omit():
     TEST_DATASET = Dataset.from_dict(
         {

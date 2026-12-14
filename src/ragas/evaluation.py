@@ -144,6 +144,8 @@ async def aevaluate(
 
         metrics = [answer_relevancy, context_precision, faithfulness, context_recall]
 
+    validate_unique_metric_names(metrics)
+
     if isinstance(dataset, Dataset):
         # remap column names from the dataset
         dataset = remap_column_names(dataset, column_map)
@@ -152,7 +154,6 @@ async def aevaluate(
         dataset = EvaluationDataset.from_list(dataset.to_list())
 
     if isinstance(dataset, EvaluationDataset):
-        validate_unique_metric_names(metrics)
         validate_required_columns(dataset, metrics)
         validate_supported_metrics(dataset, metrics)
 
