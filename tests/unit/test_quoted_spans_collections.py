@@ -64,6 +64,15 @@ class TestQuotedSpansUtilities:
         assert "first span here" in spans
         assert "second span here" in spans
 
+    def test_extract_quoted_spans_multiline(self):
+        """Test extraction of a quoted span containing a line break."""
+        text = 'The report notes "the bridge\nopens tomorrow" in full.'
+        spans = extract_quoted_spans(text, min_len=3)
+        assert spans == ["the bridge\nopens tomorrow"]
+        matched, total = count_matched_spans(spans, ["the bridge opens tomorrow"])
+        assert matched == 1
+        assert total == 1
+
     def test_count_matched_spans_all_match(self):
         """Test when all spans are found in sources."""
         spans = ["machine learning", "deep learning models"]
