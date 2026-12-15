@@ -26,7 +26,7 @@ Use only what is written in the Context and in the Question.
 Follow the instructions below:
 0. If the context does not contains any relevant information to answer the question, say 0.
 1. If the context partially contains relevant information to answer the question, say 1.
-2. If the context contains any relevant information to answer the question, say 2.
+2. If the context fully contains the relevant information needed to answer the question, say 2.
 You must provide the relevance score of 0, 1, or 2, nothing else.
 Do not explain.
 Return your response as JSON in this format: {{"rating": X}} where X is 0, 1, or 2.
@@ -58,7 +58,7 @@ def context_relevance_judge2_prompt(query: str, context: str) -> str:
 Here are the instructions I will follow:
 * If the Context does not contain any relevant information to answer the Question, I will respond with a relevance score of 0.
 * If the Context partially contains relevant information to answer the Question, I will respond with a relevance score of 1.
-* If the Context contains any relevant information to answer the Question, I will respond with a relevance score of 2.
+* If the Context fully contains the relevant information needed to answer the Question, I will respond with a relevance score of 2.
 Return your response as JSON in this format: {{"rating": X}} where X is 0, 1, or 2.
 
 ### Question: {safe_query}
