@@ -1426,16 +1426,20 @@ class SimpleLLMMetric(SimpleBaseMetric):
             score = self.score(llm=llm, **values)
             pred_scores.append(score.value)
 
-        # Convert to strings for correlation calculation, filtering out None values
-        gold_scores = [str(score) for score in gold_scores_raw if score is not None]
-        pred_scores_str = [str(score) for score in pred_scores if score is not None]
-
+        pairs = [
+            (str(gold), str(prediction))
+            for gold, prediction in zip(gold_scores_raw, pred_scores)
+            if gold is not None and prediction is not None
+        ]
         df = test_dataset.to_pandas()
         df[f"{self.name}_pred"] = pred_scores
-        correlation = self.get_correlation(gold_scores, pred_scores_str)
-        agreement_rate = sum(
-            x == y for x, y in zip(gold_scores, pred_scores_str)
-        ) / len(gold_scores)
+        correlation = agreement_rate = float("nan")
+        if pairs:
+            gold_scores, pred_scores_str = zip(*pairs)
+            correlation = self.get_correlation(list(gold_scores), list(pred_scores_str))
+            agreement_rate = sum(
+                gold == prediction for gold, prediction in pairs
+            ) / len(pairs)
         return {
             "correlation": correlation,
             "agreement_rate": agreement_rate,
