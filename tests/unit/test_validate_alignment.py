@@ -40,7 +40,8 @@ def test_validate_alignment_compares_only_values_from_the_same_row(
 
     result = metric.validate_alignment(llm=None, test_dataset=dataset)
 
-    assert result["df"]["quality_pred"].tolist() == predictions
+    reported = result["df"]["quality_pred"].astype(object)
+    assert reported.where(reported.notna(), None).tolist() == predictions
     if math.isnan(agreement):
         assert math.isnan(result["agreement_rate"])
         assert math.isnan(result["correlation"])
