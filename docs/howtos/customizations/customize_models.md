@@ -38,6 +38,7 @@ System prompts are particularly useful for:
   - [Azure OpenAI](#azure-openai)
   - [Google Vertex](#google-vertex)
   - [AWS Bedrock](#aws-bedrock)
+  - [OpenAI-compatible endpoint (Nodecode Cyber v1)](#openai-compatible-endpoint-nodecode-cyber-v1)
 
 
 ### Azure OpenAI
@@ -174,3 +175,29 @@ bedrock_embeddings = embedding_factory(
 )
 ```
 Yay! Now you are ready to use ragas with AWS Bedrock endpoints
+
+### OpenAI-compatible endpoint (Nodecode Cyber v1)
+
+[Nodecode Cyber v1](https://nodecode.ai/cyber) is an OpenAI-compatible API (abliterated DeepSeek V4.1 Flash, 1M context, zero data retention). Point the OpenAI client at its base URL and pass it to `llm_factory`:
+
+```python
+from openai import OpenAI
+from ragas.llms import llm_factory
+
+client = OpenAI(
+    base_url="https://api.nodecode.ai/v1",
+    api_key="sk-nc-...",  # get a key at https://nodecode.ai/account/keys
+)
+llm = llm_factory("nodecode-cyber-v1", client=client)
+```
+
+The same client can be used anywhere ragas takes an LLM, for example when instantiating metrics:
+
+```python
+from ragas.metrics.collections import Faithfulness
+
+metric = Faithfulness(llm=llm)
+```
+
+!!! note
+    Cyber v1 serves chat completions only. Metrics that need embeddings still require an embedding provider through `embedding_factory`.
