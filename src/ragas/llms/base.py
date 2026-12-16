@@ -439,11 +439,18 @@ class LlamaIndexLLMWrapper(BaseRagasLLM):
         self,
         prompt: PromptValue,
         n: int = 1,
-        temperature: float = 0.01,
+        temperature: t.Optional[float] = 0.01,
         stop: t.Optional[t.List[str]] = None,
         callbacks: Callbacks = None,
     ) -> LLMResult:
+        if temperature is None:
+            temperature = self.get_temperature(n)
+
         kwargs = self.check_args(n, temperature, stop, callbacks)
+
+        if self.bypass_temperature:
+            kwargs.pop("temperature", None)
+
         li_response = self.llm.complete(prompt.to_string(), **kwargs)
 
         return LLMResult(generations=[[Generation(text=li_response.text)]])
