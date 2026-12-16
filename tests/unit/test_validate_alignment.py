@@ -53,7 +53,6 @@ def test_validate_alignment_compares_only_values_from_the_same_row(
 
 @pytest.mark.parametrize("from_pandas", [False, True])
 def test_validate_numeric_alignment_with_one_paired_row(monkeypatch, from_pandas):
-    pytest.importorskip("scipy")
     data = [
         {"response": "first", "quality": 0.25},
         {"response": "paired", "quality": 0.75},
