@@ -1408,6 +1408,7 @@ class SimpleLLMMetric(SimpleBaseMetric):
         This method computes the Cohen's Kappa score and agreement rate between the gold standard scores and
         the predicted scores from the metric.
         """
+        import pandas as pd
 
         test_dataset.reload()
         gold_scores_raw = [
@@ -1426,16 +1427,20 @@ class SimpleLLMMetric(SimpleBaseMetric):
             score = self.score(llm=llm, **values)
             pred_scores.append(score.value)
 
-        # Convert to strings for correlation calculation, filtering out None values
-        gold_scores = [str(score) for score in gold_scores_raw if score is not None]
-        pred_scores_str = [str(score) for score in pred_scores if score is not None]
-
+        gold_values = pd.Series(gold_scores_raw, dtype=object)
+        predicted_values = pd.Series(pred_scores, dtype=object)
+        complete_rows = gold_values.notna() & predicted_values.notna()
         df = test_dataset.to_pandas()
         df[f"{self.name}_pred"] = pred_scores
-        correlation = self.get_correlation(gold_scores, pred_scores_str)
-        agreement_rate = sum(
-            x == y for x, y in zip(gold_scores, pred_scores_str)
-        ) / len(gold_scores)
+        correlation = agreement_rate = float("nan")
+        if complete_rows.any():
+            gold_scores = gold_values[complete_rows].map(str).tolist()
+            pred_scores_str = predicted_values[complete_rows].map(str).tolist()
+            correlation = self.get_correlation(gold_scores, pred_scores_str)
+            agreement_rate = sum(
+                gold == prediction
+                for gold, prediction in zip(gold_scores, pred_scores_str)
+            ) / len(gold_scores)
         return {
             "correlation": correlation,
             "agreement_rate": agreement_rate,
