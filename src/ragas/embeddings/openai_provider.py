@@ -1,10 +1,23 @@
 import typing as t
 
+from openai.types import Embedding
+
 from ragas._analytics import EmbeddingUsageEvent, track
 from ragas.cache import CacheInterface
 
 from .base import BaseRagasEmbedding
 from .utils import validate_texts
+
+
+def _embeddings_in_input_order(
+    data: t.List[Embedding], input_count: int
+) -> t.List[t.List[float]]:
+    by_index = {item.index: item.embedding for item in data}
+    if len(data) != input_count or by_index.keys() != set(range(input_count)):
+        raise ValueError(
+            "Expected one embedding for each input index in the OpenAI response."
+        )
+    return [by_index[index] for index in range(input_count)]
 
 
 class OpenAIEmbeddings(BaseRagasEmbedding):
@@ -91,7 +104,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
             response = self.client.embeddings.create(
                 input=texts, model=self.model, **kwargs
             )
-            result = [item.embedding for item in response.data]
+            result = _embeddings_in_input_order(response.data, len(texts))
 
         # Track usage
         track(
@@ -121,7 +134,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
         response = await self.client.embeddings.create(
             input=texts, model=self.model, **kwargs
         )
-        result = [item.embedding for item in response.data]
+        result = _embeddings_in_input_order(response.data, len(texts))
 
         # Track usage
         track(
