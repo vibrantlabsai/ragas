@@ -80,6 +80,11 @@ class RankingMetric(SimpleLLMMetric, RankingValidator):
         Calculate the correlation between gold labels and predictions.
         This is a placeholder method and should be implemented based on the specific metric.
         """
+        if len(gold_labels) != len(predictions):
+            raise ValueError("gold_labels and predictions must have the same length.")
+        if not gold_labels:
+            raise ValueError("gold_labels and predictions must not be empty.")
+
         try:
             from sklearn.metrics import cohen_kappa_score
         except ImportError:
@@ -93,7 +98,7 @@ class RankingMetric(SimpleLLMMetric, RankingValidator):
             kappa = cohen_kappa_score(gold_item, prediction, weights="quadratic")
             kappa_scores.append(kappa)
 
-        return sum(kappa_scores) / len(kappa_scores) if kappa_scores else 0.0
+        return sum(kappa_scores) / len(kappa_scores)
 
     @classmethod
     def load(
