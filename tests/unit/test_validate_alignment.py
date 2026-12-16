@@ -1,10 +1,11 @@
 import math
 
+import pandas as pd
 import pytest
 
 from ragas import Dataset
 from ragas.backends.inmemory import InMemoryBackend
-from ragas.metrics import DiscreteMetric
+from ragas.metrics import DiscreteMetric, NumericMetric
 from ragas.metrics.result import MetricResult
 
 
@@ -48,3 +49,36 @@ def test_validate_alignment_compares_only_values_from_the_same_row(
     else:
         assert result["agreement_rate"] == agreement
         assert result["correlation"] == correlation
+
+
+@pytest.mark.parametrize("from_pandas", [False, True])
+def test_validate_numeric_alignment_with_one_paired_row(monkeypatch, from_pandas):
+    pytest.importorskip("scipy")
+    data = [
+        {"response": "first", "quality": 0.25},
+        {"response": "paired", "quality": 0.75},
+        {"response": "last", "quality": None},
+    ]
+    backend = InMemoryBackend()
+    if from_pandas:
+        dataset = Dataset.from_pandas(pd.DataFrame(data), "numeric-alignment", backend)
+    else:
+        dataset = Dataset("numeric-alignment", backend=backend, data=data)
+    dataset.save()
+    metric = NumericMetric(name="quality", prompt="Assess {response}")
+    scripted_scores = {
+        "first": math.nan if from_pandas else None,
+        "paired": 0.75,
+        "last": 0.5,
+    }
+    monkeypatch.setattr(
+        metric,
+        "score",
+        lambda *, llm, response: MetricResult(scripted_scores[response]),
+    )
+
+    result = metric.validate_alignment(llm=None, test_dataset=dataset)
+
+    assert result["agreement_rate"] == 1.0
+    assert math.isnan(result["correlation"])
+    assert len(result["df"]) == 3

@@ -75,8 +75,11 @@ class NumericMetric(SimpleLLMMetric, NumericValidator):
     ) -> float:
         """
         Calculate the correlation between gold labels and predictions.
-        This is a placeholder method and should be implemented based on the specific metric.
+        A single pair has no Pearson correlation.
         """
+        if len(gold_labels) == len(predictions) == 1:
+            return float("nan")
+
         try:
             from scipy.stats import pearsonr
         except ImportError:
