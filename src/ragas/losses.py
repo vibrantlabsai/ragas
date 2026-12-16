@@ -35,6 +35,8 @@ class MSELoss(Loss):
     reduction: t.Literal["mean", "sum"] = "mean"
 
     def __call__(self, predicted: t.List[float], actual: t.List[float]) -> float:
+        if len(predicted) != len(actual):
+            raise ValueError("Predicted and actual lists must have the same length.")
         errors = [(p - a) ** 2 for p, a in zip(predicted, actual)]
         if self.reduction == "mean":
             return sum(errors) / len(errors)
