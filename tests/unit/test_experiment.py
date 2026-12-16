@@ -344,6 +344,41 @@ class TestExperimentDecorator:
         assert len(experiment_result) == 2
 
     @pytest.mark.asyncio
+    async def test_cancelling_experiment_stops_running_rows(
+        self, sample_dataset, experiment_backend
+    ):
+        started = asyncio.Event()
+        finished = asyncio.Event()
+        release = asyncio.Event()
+        running = set()
+        completed = set()
+
+        @experiment(backend=experiment_backend)
+        async def pending(row: SampleDataRow) -> dict:
+            running.add(row.question)
+            if len(running) == len(sample_dataset):
+                started.set()
+            try:
+                await release.wait()
+                return {"question": row.question}
+            finally:
+                completed.add(row.question)
+                if len(completed) == len(sample_dataset):
+                    finished.set()
+
+        run = asyncio.create_task(pending.arun(sample_dataset, name="cancelled"))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        run.cancel()
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                await run
+            assert completed == running
+            assert experiment_backend.list_experiments() == []
+        finally:
+            release.set()
+            await asyncio.wait_for(finished.wait(), timeout=1)
+
+    @pytest.mark.asyncio
     async def test_experiment_with_no_model(self, sample_dataset, experiment_backend):
         """Test experiment without specifying a model."""
 
