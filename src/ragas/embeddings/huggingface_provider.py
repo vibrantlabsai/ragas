@@ -2,6 +2,8 @@
 
 import typing as t
 
+import numpy as np
+
 from ragas.cache import CacheInterface
 
 from .base import BaseRagasEmbedding
@@ -81,11 +83,17 @@ class HuggingFaceEmbeddings(BaseRagasEmbedding):
 
     def _embed_text_api(self, text: str, **kwargs: t.Any) -> t.List[float]:
         """Embed text using HuggingFace API."""
-        response = self.client.feature_extraction(text, **kwargs)
-        # HuggingFace API returns nested list for single text
-        if isinstance(response[0], list):
-            return list(response[0])
-        return list(response)
+        embedding = np.asarray(
+            self.client.feature_extraction(text, **kwargs), dtype=float
+        )
+        if embedding.ndim == 2 and embedding.shape[0] == 1:
+            embedding = embedding[0]
+        if embedding.ndim != 1 or not embedding.size:
+            raise ValueError(
+                f"Hugging Face returned embedding shape {embedding.shape}. "
+                "Use a model that returns a single pooled embedding per text."
+            )
+        return embedding.tolist()
 
     def _embed_text_local(self, text: str, **kwargs: t.Any) -> t.List[float]:
         """Embed text using local sentence-transformers model."""
@@ -125,15 +133,7 @@ class HuggingFaceEmbeddings(BaseRagasEmbedding):
         batches = batch_texts(texts, self.batch_size)
 
         for batch in batches:
-            # HuggingFace API can handle batch processing
-            batch_embeddings = []
-            for text in batch:
-                response = self.client.feature_extraction(text, **kwargs)
-                if isinstance(response[0], list):
-                    batch_embeddings.append(list(response[0]))
-                else:
-                    batch_embeddings.append(list(response))
-            embeddings.extend(batch_embeddings)
+            embeddings.extend(self._embed_text_api(text, **kwargs) for text in batch)
 
         return embeddings
 
