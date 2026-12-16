@@ -1518,11 +1518,10 @@ class RelevancePrompt(PydanticPrompt[Input, Output]):
 
 **After (v0.4) - Recommended approach:**
 ```python
-# Use BasePrompt classes instead - see Prompt System Migration section
-from ragas.metrics.collections.faithfulness.util import FaithfulnessPrompt
+from ragas.metrics.collections.faithfulness.util import StatementGeneratorPrompt
 
 
-class CustomPrompt(FaithfulnessPrompt):
+class CustomPrompt(StatementGeneratorPrompt):
     @property
     def instruction(self):
         return "Your custom instruction here"
