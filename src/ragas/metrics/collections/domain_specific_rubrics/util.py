@@ -47,7 +47,7 @@ class RubricScoreOutput(BaseModel):
     """Output model for rubric-based scoring."""
 
     feedback: str = Field(..., description="Detailed feedback explaining the score")
-    score: int = Field(..., description="Score from 1-5 based on the rubric")
+    score: int = Field(..., description="One of the scores defined in the rubric")
 
 
 class RubricScorePrompt(BasePrompt[RubricScoreInput, RubricScoreOutput]):
@@ -87,3 +87,19 @@ class RubricScorePrompt(BasePrompt[RubricScoreInput, RubricScoreOutput]):
 def format_rubrics(rubrics: t.Dict[str, str]) -> str:
     """Format rubrics dictionary into a string for the prompt."""
     return "\n".join(f"{key}: {value}" for key, value in rubrics.items())
+
+
+def validate_rubric_score(score: int, rubrics: t.Dict[str, str]) -> None:
+    """Check the judge's score when the rubric explicitly defines a numeric scale."""
+    scores = []
+    for key in map(str, rubrics):
+        if key.startswith("score") and key.endswith("_description"):
+            key = key.removeprefix("score").removesuffix("_description")
+        try:
+            scores.append(int(key))
+        except ValueError:
+            return  # Free-form rubric keys do not define a score scale.
+    if scores and score not in scores:
+        raise ValueError(
+            f"Judge returned {score}, but the rubric defines scores {scores}"
+        )
