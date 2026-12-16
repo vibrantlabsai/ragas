@@ -182,6 +182,27 @@ class TestBasicFunctionality:
         loaded_data = backend.load_dataset("empty_dataset")
         assert loaded_data == []
 
+    @pytest.mark.parametrize("kind", ["dataset", "experiment"])
+    def test_failed_save_preserves_existing_csv(self, backend, kind):
+        save = getattr(backend, f"save_{kind}")
+        load = getattr(backend, f"load_{kind}")
+        original = [{"response": "original"}]
+        save("results", original)
+
+        with pytest.raises(UnicodeEncodeError):
+            save(
+                "results", [{"response": "partial replacement"}, {"response": "\ud800"}]
+            )
+
+        assert load("results") == original
+        assert [path.name for path in (backend.root_dir / f"{kind}s").iterdir()] == [
+            "results.csv"
+        ]
+
+        replacement = [{"response": "corrected"}]
+        save("results", replacement)
+        assert load("results") == replacement
+
 
 # 2. Data Type Edge Cases (The Real Challenge)
 class TestDataTypeEdgeCases:
