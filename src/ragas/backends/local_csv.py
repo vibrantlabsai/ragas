@@ -1,6 +1,8 @@
 """Local CSV backend implementation for projects and datasets."""
 
 import csv
+import shutil
+import tempfile
 import typing as t
 from pathlib import Path
 
@@ -79,19 +81,20 @@ class LocalCSVBackend(BaseBackend):
         # Create directory if it doesn't exist
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Handle empty data
-        if not data:
-            # Create empty CSV file
-            with open(file_path, "w", newline="", encoding="utf-8") as f:
+        with tempfile.TemporaryDirectory(dir=file_path.parent) as temporary_dir:
+            temporary_path = Path(temporary_dir) / file_path.name
+            with temporary_path.open(
+                "w", newline="", encoding="utf-8"
+            ) as temporary_file:
+                if data:
+                    writer = csv.DictWriter(temporary_file, fieldnames=data[0].keys())
+                    writer.writeheader()
+                    writer.writerows(data)
+            try:
+                shutil.copymode(file_path, temporary_path)
+            except FileNotFoundError:
                 pass
-            return
-
-        # Write data to CSV
-        with open(file_path, "w", newline="", encoding="utf-8") as f:
-            fieldnames = data[0].keys()
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            writer.writerows(data)
+            temporary_path.replace(file_path)
 
     def _list(self, data_type: str) -> t.List[str]:
         """List all available datasets or experiments."""
