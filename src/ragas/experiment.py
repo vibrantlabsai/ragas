@@ -167,14 +167,13 @@ class ExperimentWrapper:
             backend=resolved_backend,
         )
 
-        # Create tasks for all items
-        tasks = []
-        for item in dataset:
-            tasks.append(self(item, *args, **kwargs))
-
+        tasks: t.List[asyncio.Task] = []
         progress_bar = None
         try:
             progress_bar = tqdm(total=len(dataset), desc="Running experiment")
+
+            for item in dataset:
+                tasks.append(asyncio.create_task(self(item, *args, **kwargs)))
 
             # Process all items
             for future in asyncio.as_completed(tasks):
@@ -189,8 +188,14 @@ class ExperimentWrapper:
                     progress_bar.update(1)
 
         finally:
-            if progress_bar:
-                progress_bar.close()
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            try:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            finally:
+                if progress_bar is not None:
+                    progress_bar.close()
 
         # Save experiment
         experiment_view.save()
