@@ -137,3 +137,17 @@ Output
 ```
 0.25
 ```
+
+### Check query coverage before averaging
+
+Keep the planned query IDs independently of the retrieval output. For a query with at
+least one reference ID, a successful retrieval with `retrieved_context_ids=[]` earns
+`0.0` recall. Track skipped queries and retrieval errors separately by query ID.
+
+| First query | Second query | Mean over scored queries | Scored coverage |
+| --- | --- | --- | --- |
+| Recall `1.0` | Skipped | `1.0` | 1 of 2 |
+| Recall `1.0` | Completed with no results, recall `0.0` | `0.5` | 2 of 2 |
+
+Match scored IDs to the planned IDs in each run. Rerun missing or failed queries
+before comparing mean recall over the full plan.
