@@ -29,6 +29,8 @@ class ContextRecallClassification(BaseModel):
     )
     attributed: int = Field(
         ...,
+        ge=0,
+        le=1,
         description="Binary classification: 1 if the statement can be attributed to context, 0 otherwise",
     )
 
