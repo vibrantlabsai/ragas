@@ -8,6 +8,24 @@ from .base import BaseRagasEmbedding
 from .utils import batch_texts, get_optimal_batch_size, safe_import, validate_texts
 
 
+def _ordered_embeddings(data: t.List[t.Any], batch_size: int) -> t.List[t.List[float]]:
+    """Match a LiteLLM batch response to the input positions."""
+    if len(data) != batch_size:
+        raise ValueError(
+            f"LiteLLM embedding response contains {len(data)} items for {batch_size} inputs"
+        )
+
+    embeddings: t.Dict[int, t.List[float]] = {}
+    for item in data:
+        index = item.get("index")
+        if type(index) is not int or not 0 <= index < batch_size or index in embeddings:
+            raise ValueError(
+                "LiteLLM embedding response must contain one result for each input index"
+            )
+        embeddings[index] = item["embedding"]
+    return [embeddings[index] for index in range(batch_size)]
+
+
 class LiteLLMEmbeddings(BaseRagasEmbedding):
     """Universal embedding interface using LiteLLM.
 
@@ -84,7 +102,7 @@ class LiteLLMEmbeddings(BaseRagasEmbedding):
         for batch in batches:
             call_kwargs = self._prepare_kwargs(**kwargs)
             response = self.litellm.embedding(input=batch, **call_kwargs)
-            embeddings.extend([item["embedding"] for item in response.data])
+            embeddings.extend(_ordered_embeddings(response.data, len(batch)))
 
         return embeddings
 
@@ -102,7 +120,7 @@ class LiteLLMEmbeddings(BaseRagasEmbedding):
         for batch in batches:
             call_kwargs = self._prepare_kwargs(**kwargs)
             response = await self.litellm.aembedding(input=batch, **call_kwargs)
-            embeddings.extend([item["embedding"] for item in response.data])
+            embeddings.extend(_ordered_embeddings(response.data, len(batch)))
 
         return embeddings
 
