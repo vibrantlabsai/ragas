@@ -1444,7 +1444,7 @@ embeddings = LangchainEmbeddingsWrapper(
 from ragas.embeddings import GoogleEmbeddings
 
 embeddings = GoogleEmbeddings(
-    model="text-embedding-004", use_vertex=True, project_id="my-project"
+    model="gemini-embedding-001", use_vertex=True, project_id="my-project"
 )
 ```
 

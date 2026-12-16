@@ -13,7 +13,7 @@ class GoogleEmbeddings(BaseRagasEmbedding):
     """Google embeddings using Vertex AI or Google AI (Gemini).
 
     Supports both Vertex AI and Google AI (Gemini) embedding models.
-    For Vertex AI, requires google-cloud-aiplatform package.
+    For Vertex AI, uses google-genai or an existing legacy google-cloud-aiplatform client.
     For Google AI, supports both:
         - New SDK (google-genai): Recommended, uses genai.Client()
         - Old SDK (google-generativeai): Deprecated (support ends Aug 2025)
@@ -21,7 +21,7 @@ class GoogleEmbeddings(BaseRagasEmbedding):
     The client parameter is flexible:
     - For new SDK: genai.Client(api_key="...") instance
     - For old SDK: None (auto-imports), the genai module, or a GenerativeModel instance
-    - For Vertex: Should be the configured vertex client
+    - For Vertex: An existing client or None to configure a client from project_id and location
 
     Note: Unlike LLM generation, embeddings work correctly with both SDKs.
     The known instructor safety settings issue (github.com/567-labs/instructor/issues/1658)
@@ -73,7 +73,7 @@ class GoogleEmbeddings(BaseRagasEmbedding):
     def _resolve_client(self, client: t.Optional[t.Any], use_vertex: bool) -> t.Any:
         """Resolve the client to use for embeddings.
 
-        For Vertex AI: Returns the client as-is (must be provided).
+        For Vertex AI: Uses an existing client or creates a Google Gen AI client.
         For Gemini: Handles multiple scenarios:
             - New SDK (google-genai): genai.Client() instance
             - Old SDK: None (auto-imports), genai module, or GenerativeModel instance
@@ -86,21 +86,32 @@ class GoogleEmbeddings(BaseRagasEmbedding):
             The resolved client ready for use
 
         Raises:
-            ValueError: If Vertex AI is used without a client, or if genai cannot be imported
+            ValueError: If a supplied Google Gen AI client is not configured for Vertex AI.
+            ImportError: If no Google embedding SDK is available.
         """
-        if use_vertex:
-            # Vertex AI requires an explicit client
-            if client is None:
-                raise ValueError(
-                    "Vertex AI embeddings require a client. "
-                    "Please provide a configured Vertex AI client."
-                )
-            return client
-
-        # Check if it's the new google-genai SDK Client
         if client is not None and self._is_new_genai_client(client):
+            if use_vertex and not client.vertexai:
+                raise ValueError(
+                    "The Google Gen AI client must be configured with vertexai=True."
+                )
             self._use_new_sdk = True
             return client
+
+        if use_vertex:
+            if client is not None:
+                return client
+
+            try:
+                from google import genai
+            except ImportError as exc:
+                raise ImportError(
+                    "Automatic Vertex AI client setup requires google-genai. "
+                    "Install with: pip install google-genai"
+                ) from exc
+            self._use_new_sdk = True
+            return genai.Client(
+                vertexai=True, project=self.project_id, location=self.location
+            )
 
         # Gemini path - handle different client types for old SDK
         if client is None:
@@ -205,10 +216,9 @@ class GoogleEmbeddings(BaseRagasEmbedding):
 
     def embed_text(self, text: str, **kwargs: t.Any) -> t.List[float]:
         """Embed a single text using Google's embedding service."""
-        if self.use_vertex:
+        if self.use_vertex and not self._use_new_sdk:
             return self._embed_text_vertex(text, **kwargs)
-        else:
-            return self._embed_text_genai(text, **kwargs)
+        return self._embed_text_genai(text, **kwargs)
 
     def _embed_text_vertex(self, text: str, **kwargs: t.Any) -> t.List[float]:
         """Embed text using Vertex AI."""
@@ -249,7 +259,7 @@ class GoogleEmbeddings(BaseRagasEmbedding):
     async def aembed_text(self, text: str, **kwargs: t.Any) -> t.List[float]:
         """Asynchronously embed a single text using Google's embedding service.
 
-        Google's SDK doesn't provide native async support, so we use ThreadPoolExecutor.
+        Dispatch the synchronous embedding call in an executor.
         """
         return await run_sync_in_async(self.embed_text, text, **kwargs)
 
@@ -259,10 +269,9 @@ class GoogleEmbeddings(BaseRagasEmbedding):
         if not texts:
             return []
 
-        if self.use_vertex:
+        if self.use_vertex and not self._use_new_sdk:
             return self._embed_texts_vertex(texts, **kwargs)
-        else:
-            return self._embed_texts_genai(texts, **kwargs)
+        return self._embed_texts_genai(texts, **kwargs)
 
     def _embed_texts_vertex(
         self, texts: t.List[str], **kwargs: t.Any
@@ -290,6 +299,12 @@ class GoogleEmbeddings(BaseRagasEmbedding):
         Old SDK (google-generativeai) processes individually.
         """
         if self._use_new_sdk:
+            # Gemini Embedding 001 accepts one text per request on Vertex AI.
+            if (
+                self.client.vertexai
+                and self.model.rsplit("/", 1)[-1] == "gemini-embedding-001"
+            ):
+                return [self._embed_text_genai(text, **kwargs) for text in texts]
             # New SDK supports batch embedding
             merged_kwargs = {**self.kwargs, **kwargs}
             result = self.client.models.embed_content(
