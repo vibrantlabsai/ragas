@@ -19,7 +19,9 @@ class ContextPrecisionOutput(BaseModel):
     """Structured output for context precision evaluation."""
 
     reason: str = Field(..., description="Reason for verification")
-    verdict: int = Field(..., description="Binary (0/1) verdict of verification")
+    verdict: int = Field(
+        ..., ge=0, le=1, description="Binary (0/1) verdict of verification"
+    )
 
 
 class ContextPrecisionPrompt(BasePrompt[ContextPrecisionInput, ContextPrecisionOutput]):
