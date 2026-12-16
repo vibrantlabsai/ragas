@@ -73,12 +73,16 @@ class HeliconeSingleton:
         if self.posthog_host:
             headers["Helicone-Posthog-Host"] = self.posthog_host
 
+        # Caching is on when set explicitly, or when a cache config is given
+        cache_enabled = self.cache_enabled
+        if cache_enabled is None and self.cache_config is not None:
+            cache_enabled = True
+
         # Boolean headers
         for header, value in {
             "Helicone-Omit-Response": self.omit_response,
             "Helicone-Omit-Request": self.omit_request,
-            "Helicone-Cache-Enabled": (self.cache_enabled and "true")
-            or (self.cache_config.maxsize or self.cache_config.ttl and "true"),  # type: ignore
+            "Helicone-Cache-Enabled": cache_enabled,
             "Helicone-Retry-Enabled": self.retry_enabled,
             "Helicone-Moderations-Enabled": self.moderations_enabled,
             "Helicone-LLM-Security-Enabled": self.llm_security_enabled,
