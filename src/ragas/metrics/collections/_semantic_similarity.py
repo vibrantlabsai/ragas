@@ -87,8 +87,8 @@ class SemanticSimilarity(BaseMetric):
 
         norms_1 = np.linalg.norm(embedding_1, keepdims=True)
         norms_2 = np.linalg.norm(embedding_2, keepdims=True)
-        embedding_1_normalized = embedding_1 / norms_1
-        embedding_2_normalized = embedding_2 / norms_2
+        embedding_1_normalized = embedding_1 / np.where(norms_1 == 0, 1, norms_1)
+        embedding_2_normalized = embedding_2 / np.where(norms_2 == 0, 1, norms_2)
         similarity = embedding_1_normalized @ embedding_2_normalized.T
         score = similarity.flatten()
 
