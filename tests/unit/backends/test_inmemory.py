@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from ragas.backends import get_registry
 from ragas.backends.inmemory import InMemoryBackend
 from ragas.dataset import Dataset
+from ragas.experiment import Experiment
 
 
 # Test BaseModel classes
@@ -516,6 +517,25 @@ class TestInMemoryBackendIntegration:
         # Verify the data is identical
         for i in range(3):
             assert loaded_dataset[i] == simple_data[i]
+
+    @pytest.mark.parametrize("table_cls", [Dataset, Experiment])
+    @pytest.mark.parametrize("data_model", [None, SimpleTestModel])
+    def test_train_test_split_reloads_saved_rows(
+        self, backend, simple_data, table_cls, data_model
+    ):
+        table_cls("saved", backend, data=simple_data).save()
+        table = table_cls("saved", backend, data_model=data_model)
+
+        train, test = table.train_test_split(test_size=0.34)
+
+        expected = (
+            [data_model(**row) for row in simple_data] if data_model else simple_data
+        )
+        assert list(train) == expected[:1]
+        assert list(test) == expected[1:]
+        assert list(table) == expected
+        assert isinstance(train.backend, InMemoryBackend)
+        assert isinstance(test.backend, InMemoryBackend)
 
     def test_dataset_train_test_split_uses_inmemory(self, simple_data):
         """
