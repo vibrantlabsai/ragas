@@ -715,7 +715,12 @@ class GeneticOptimizer(Optimizer):
         offspring_candidates = []
         for idx, candidate in enumerate(candidates):
             parent_x = candidates[idx]
-            parent_y = candidates[np.argmin(distance_matrix[idx])]
+            if len(candidates) == 1:
+                parent_y = candidates[0]
+            else:
+                row = distance_matrix[idx].astype(float)
+                row[idx] = np.inf
+                parent_y = candidates[int(np.argmin(row))]
             exec.submit(
                 self._cross_over_chain,
                 parent_x=parent_x,
