@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 
 class BasePrompt(ABC):
+    """Use the supplied name or, if it is None, the class name in snake case."""
+
     def __init__(
         self,
         name: t.Optional[str] = None,
@@ -28,8 +30,9 @@ class BasePrompt(ABC):
         original_hash: t.Optional[str] = None,
     ):
         if name is None:
-            self.name = camel_to_snake(self.__class__.__name__)
+            name = camel_to_snake(self.__class__.__name__)
 
+        self.name = name
         self.language = language
         self.original_hash = original_hash
 

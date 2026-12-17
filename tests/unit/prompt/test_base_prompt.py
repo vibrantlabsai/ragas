@@ -15,6 +15,18 @@ class DummyPrompt(BasePrompt):
         return ["dummy"] * n
 
 
+@pytest.mark.parametrize("name", ["custom", ""])
+def test_explicit_prompt_name(name):
+    prompt = DummyPrompt(name=name)
+
+    assert prompt.name == name
+    assert f"name={name}" in repr(prompt)
+
+
+def test_default_prompt_name():
+    assert DummyPrompt().name == "dummy_prompt"
+
+
 class TestBasePromptSaveLoad:
     def test_save_basic(self, tmp_path):
         prompt = DummyPrompt(name="test_prompt", language="english")
