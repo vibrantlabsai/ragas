@@ -3,6 +3,7 @@
 import asyncio
 import sqlite3
 from contextlib import closing
+from importlib import import_module
 
 import pandas as pd
 import pytest
@@ -19,7 +20,7 @@ import pytest
     ],
 )
 def test_empty_results_check_projected_columns(monkeypatch, projection, verdict):
-    evals = pytest.importorskip("ragas_examples.text2sql.evals")
+    evals = import_module("ragas_examples.text2sql.evals")
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute(
             "CREATE TABLE traffic (clicks INTEGER, views INTEGER, amount INTEGER)"
