@@ -50,6 +50,19 @@ class TestQuotedSpansUtilities:
         assert spans == ["this is a longer quoted span"]
         assert "short" not in spans
 
+    @pytest.mark.parametrize("opening, closing", [('"', '"'), ("“", "”"), ("'", "'")])
+    def test_extract_multiline_quote(self, opening, closing):
+        text = f"Notice: {opening}the bridge\nopens tomorrow{closing}."
+        spans = extract_quoted_spans(text)
+        assert spans == ["the bridge\nopens tomorrow"]
+        assert count_matched_spans(spans, ["The bridge opens tomorrow."]) == (1, 1)
+
+    def test_contractions_across_lines_are_not_a_quote(self):
+        assert (
+            extract_quoted_spans("It’s clear from the notice.\nThat's all we know.")
+            == []
+        )
+
     def test_extract_quoted_spans_empty(self):
         """Test extraction with no quotes."""
         text = "No quotes in this text at all."
@@ -147,6 +160,57 @@ class TestQuotedSpansAlignmentCollections:
         result = await metric.ascore(response=response, retrieved_contexts=sources)
         assert result.value == 0.0
         assert "0/1" in result.reason
+
+    @pytest.mark.asyncio
+    async def test_unmatched_multiline_quote_does_not_pass(self):
+        result = await QuotedSpansAlignment().ascore(
+            response='The notice says "the bridge\nopens tomorrow".',
+            retrieved_contexts=["The bridge is closed."],
+        )
+        assert result.value == 0.0
+        assert result.reason == "Matched 0/1 quoted spans"
+
+    @pytest.mark.asyncio
+    async def test_inch_mark_before_citation_does_not_open_a_quote(self):
+        result = await QuotedSpansAlignment().ascore(
+            response='Use a 6" pipe for the installation.\nThe report says "the bridge opens tomorrow".',
+            retrieved_contexts=["The bridge opens tomorrow."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    async def test_abbreviated_year_does_not_hide_a_quoted_span(self, apostrophe):
+        result = await QuotedSpansAlignment().ascore(
+            response=f'Class of {apostrophe}26\n"Graduation is on Friday."',
+            retrieved_contexts=["Graduation is on Monday."],
+        )
+        assert result.value == 0.0
+        assert result.reason == "Matched 0/1 quoted spans"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    @pytest.mark.parametrize(("opening", "closing"), [("'", "'"), ("‘", "’")])
+    async def test_abbreviated_year_does_not_hide_a_single_quoted_span(
+        self, apostrophe, opening, closing
+    ):
+        result = await QuotedSpansAlignment().ascore(
+            response=f"Class of {apostrophe}26\n{opening}Graduation is on Friday.{closing}",
+            retrieved_contexts=["Graduation is on Friday."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    async def test_contraction_inside_a_single_quoted_span(self, apostrophe):
+        result = await QuotedSpansAlignment().ascore(
+            response=f"The notice says ‘We can{apostrophe}t\nopen the bridge today.’",
+            retrieved_contexts=[f"We can{apostrophe}t open the bridge today."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
 
     @pytest.mark.asyncio
     async def test_partial_alignment(self):

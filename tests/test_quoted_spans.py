@@ -48,3 +48,58 @@ def test_no_quotes_returns_zero_with_zero_denominator():
     result = quoted_spans_alignment(answers, sources)
     assert result["citation_alignment_quoted_spans"] == 0.0
     assert result["total"] == 0.0
+
+
+def test_multiline_quote_matches_a_single_line_source():
+    result = quoted_spans_alignment(
+        ['The notice says "the bridge\nopens tomorrow".'],
+        [["The bridge opens tomorrow."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
+def test_apparent_inch_mark_does_not_open_a_quote():
+    result = quoted_spans_alignment(
+        [
+            'Use a 6" pipe for the installation.\nThe report says "the bridge opens tomorrow".'
+        ],
+        [["The bridge opens tomorrow."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
+def test_contractions_across_lines_are_not_a_quote():
+    result = quoted_spans_alignment(
+        ["It's clear from the notice.\nThat's all we know."],
+        [["Nothing was quoted."]],
+    )
+    assert result["total"] == 0.0
+
+
+def test_abbreviated_year_does_not_hide_a_double_quoted_span():
+    result = quoted_spans_alignment(
+        ['Class of \'26\n"Graduation is on Friday."'],
+        [["Graduation is on Monday."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == result["matched"] == 0.0
+    assert result["total"] == 1.0
+
+
+def test_abbreviated_year_does_not_hide_a_single_quoted_span():
+    result = quoted_spans_alignment(
+        ["Class of '26\n'Graduation is on Friday.'"],
+        [["Graduation is on Friday."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
+def test_contraction_inside_a_single_quoted_span():
+    result = quoted_spans_alignment(
+        ["The notice says 'We can't\nopen the bridge today.'"],
+        [["We can't open the bridge today."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0

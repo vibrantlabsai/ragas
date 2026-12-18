@@ -5,8 +5,12 @@ from __future__ import annotations
 import re
 import typing as t
 
+# A single-quoted span can contain apostrophes between word characters.
 QUOTE_RE = re.compile(
-    r'["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4](.*?)["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4]'
+    r"""(?:(?P<single>‘|(?<!\w)['’])|(?<!\d)"|[“”„‟`´])"""
+    r"""(?P<span>(?(single)(?:[^'‘’]|(?<=\w)['’](?=\w))*?|.*?))"""
+    r"""(?(single)['‘’](?!\w)|["“”„‟`´])""",
+    re.DOTALL,
 )
 
 
@@ -29,7 +33,7 @@ def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
     """
     spans: t.List[str] = []
     for match in QUOTE_RE.finditer(answer):
-        span = (match.group(1) or "").strip()
+        span = match.group("span").strip()
         if len(span.split()) >= min_len:
             spans.append(span)
     return spans
