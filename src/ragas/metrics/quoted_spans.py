@@ -29,7 +29,7 @@ _QUOTE_RE = re.compile(
     r"|(?<!\w)\u2018(.*?)\u2019(?!\w)"
     r"|`(.*?)`"
     r"|\u00b4(.*?)\u00b4"
-)    
+)
 
 
 def _normalize(text: str) -> str:
