@@ -180,6 +180,16 @@ class TestQuotedSpansAlignmentCollections:
         assert result.reason == "Matched 1/1 quoted spans"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    async def test_abbreviated_year_does_not_hide_a_quoted_span(self, apostrophe):
+        result = await QuotedSpansAlignment().ascore(
+            response=f'Class of {apostrophe}26\n"Graduation is on Friday."',
+            retrieved_contexts=["Graduation is on Monday."],
+        )
+        assert result.value == 0.0
+        assert result.reason == "Matched 0/1 quoted spans"
+
+    @pytest.mark.asyncio
     async def test_partial_alignment(self):
         """Test partial match scenario."""
         metric = QuotedSpansAlignment()

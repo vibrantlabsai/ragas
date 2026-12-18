@@ -76,3 +76,12 @@ def test_contractions_across_lines_are_not_a_quote():
         [["Nothing was quoted."]],
     )
     assert result["total"] == 0.0
+
+
+def test_abbreviated_year_does_not_hide_a_double_quoted_span():
+    result = quoted_spans_alignment(
+        ['Class of \'26\n"Graduation is on Friday."'],
+        [["Graduation is on Monday."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == result["matched"] == 0.0
+    assert result["total"] == 1.0
