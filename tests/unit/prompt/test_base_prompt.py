@@ -147,3 +147,22 @@ class TestBasePromptSaveLoad:
 
         assert loaded.language == "english"
         assert loaded.original_hash is None
+
+
+class TestBasePromptName:
+    def test_explicit_name_is_used(self):
+        prompt = DummyPrompt(name="custom_name")
+
+        assert prompt.name == "custom_name"
+        assert "custom_name" in repr(prompt)
+
+    def test_name_defaults_to_the_class_name(self):
+        prompt = DummyPrompt()
+
+        assert prompt.name == "dummy_prompt"
+        assert "dummy_prompt" in repr(prompt)
+
+    def test_repr_works_with_an_explicit_name(self):
+        assert repr(DummyPrompt(name="custom_name")) == (
+            "DummyPrompt(name=custom_name, language=english)"
+        )
