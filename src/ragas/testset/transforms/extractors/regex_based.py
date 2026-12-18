@@ -19,7 +19,8 @@ class RegexBasedExtractor(Extractor):
                 f"node.property('page_content') must be a string, found '{type(text)}'"
             )
 
-        matches = re.findall(self.pattern, text, re.MULTILINE)
+        flags = re.MULTILINE if self.is_multiline else 0
+        matches = re.findall(self.pattern, text, flags)
         return self.property_name, matches
 
 
