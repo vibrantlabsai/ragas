@@ -64,6 +64,56 @@ class TestQuotedSpansUtilities:
         assert "first span here" in spans
         assert "second span here" in spans
 
+    def test_extract_quoted_spans_contraction_inside_double_quotes(self):
+        """Apostrophes inside double-quoted spans should not terminate the quote."""
+        text = 'The warning says "don\'t ignore the warning signs" clearly.'
+        spans = extract_quoted_spans(text, min_len=3)
+        assert spans == ["don't ignore the warning signs"]
+
+    def test_extract_quoted_spans_apostrophes_in_unquoted_prose(self):
+        """Contractions in unquoted prose should not be extracted as quoted spans."""
+        text = "It's important that the model doesn't hallucinate facts."
+        assert extract_quoted_spans(text, min_len=3) == []
+
+        text_curly = (
+            "It\u2019s important that the model doesn\u2019t hallucinate facts."
+        )
+        assert extract_quoted_spans(text_curly, min_len=3) == []
+
+    def test_extract_quoted_spans_contraction_inside_single_quotes(self):
+        """Apostrophes inside single-quoted spans should not terminate the quote."""
+        text = "He said 'don't ignore the warning signs' and left."
+        assert extract_quoted_spans(text, min_len=3) == [
+            "don't ignore the warning signs"
+        ]
+
+    def test_extract_quoted_spans_curly_single_quotes_with_apostrophe(self):
+        """Curly single quotes containing a curly apostrophe should extract cleanly."""
+        text = "He said \u2018don\u2019t ignore the warning signs\u2019 and left."
+        assert extract_quoted_spans(text, min_len=3) == [
+            "don\u2019t ignore the warning signs"
+        ]
+
+    def test_extract_quoted_spans_mismatched_delimiters_ignored(self):
+        """Mismatched opening and closing quote characters should not pair."""
+        assert (
+            extract_quoted_spans(
+                "She wrote \"first part here' without closing.", min_len=3
+            )
+            == []
+        )
+        assert (
+            extract_quoted_spans(
+                'He wrote `code snippet here" without closing.', min_len=3
+            )
+            == []
+        )
+
+    def test_extract_quoted_spans_possessive_apostrophes_ignored(self):
+        """Plural possessive apostrophes should not be treated as quote delimiters."""
+        text = "The students' final projects improved the teachers' evaluation scores."
+        assert extract_quoted_spans(text, min_len=3) == []
+
     def test_count_matched_spans_all_match(self):
         """Test when all spans are found in sources."""
         spans = ["machine learning", "deep learning models"]
@@ -293,3 +343,28 @@ class TestQuotedSpansAlignmentCollections:
 
         result = await metric.ascore(response=response, retrieved_contexts=sources)
         assert result.value == 1.0
+
+    @pytest.mark.asyncio
+    async def test_unquoted_prose_with_contractions_not_penalized(self):
+        """Unquoted responses with contractions should not be falsely penalized."""
+        metric = QuotedSpansAlignment()
+
+        response = "It's important that the model doesn't fabricate claims."
+        sources = ["Accuracy matters in evaluation."]
+
+        result = await metric.ascore(response=response, retrieved_contexts=sources)
+        assert result.value == 1.0
+        assert "No quoted spans found" in result.reason
+
+    @pytest.mark.asyncio
+    async def test_double_quoted_span_with_contraction(self):
+        """Double-quoted spans containing contractions should match sources."""
+        metric = QuotedSpansAlignment()
+
+        response = 'The guide says "don\'t skip the validation step" before release.'
+        sources = ["Always remember: don't skip the validation step when releasing."]
+
+        result = await metric.ascore(response=response, retrieved_contexts=sources)
+        assert result.value == 1.0
+        assert "1/1" in result.reason
+
