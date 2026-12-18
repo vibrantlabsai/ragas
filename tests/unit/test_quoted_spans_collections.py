@@ -367,4 +367,3 @@ class TestQuotedSpansAlignmentCollections:
         result = await metric.ascore(response=response, retrieved_contexts=sources)
         assert result.value == 1.0
         assert "1/1" in result.reason
-
