@@ -125,6 +125,53 @@ class TestToolCallAccuracyCollections:
         assert result.value == 0.5
 
     @pytest.mark.asyncio
+    async def test_unexpected_extra_arguments_penalized(self, tool_call_accuracy):
+        """Test that unexpected extra predicted arguments reduce the argument score."""
+        ref_tool_calls = [
+            ToolCall(name="search", args={"query": "python"}),
+        ]
+
+        pred_tool_calls = [
+            ToolCall(
+                name="search",
+                args={"query": "python", "extra": "unexpected"},
+            ),
+        ]
+
+        user_input = [
+            HumanMessage(content="Search"),
+            AIMessage(content="Searching...", tool_calls=pred_tool_calls),
+        ]
+
+        result = await tool_call_accuracy.ascore(
+            user_input=user_input,
+            reference_tool_calls=ref_tool_calls,
+        )
+        assert result.value == 0.5
+
+    @pytest.mark.asyncio
+    async def test_missing_argument_penalized(self, tool_call_accuracy):
+        """Test that missing expected arguments reduce the argument score."""
+        ref_tool_calls = [
+            ToolCall(name="search", args={"query": "python", "limit": 10}),
+        ]
+
+        pred_tool_calls = [
+            ToolCall(name="search", args={"query": "python"}),
+        ]
+
+        user_input = [
+            HumanMessage(content="Search"),
+            AIMessage(content="Searching...", tool_calls=pred_tool_calls),
+        ]
+
+        result = await tool_call_accuracy.ascore(
+            user_input=user_input,
+            reference_tool_calls=ref_tool_calls,
+        )
+        assert result.value == 0.5
+
+    @pytest.mark.asyncio
     async def test_both_empty(self, tool_call_accuracy):
         """Test case with both predicted and reference empty."""
         user_input = [
