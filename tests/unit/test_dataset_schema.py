@@ -70,6 +70,62 @@ def test_loader_batch():
     assert all(sum([item["metric_output"] for item in batch]) == 1 for batch in batches)
 
 
+def test_stratified_batches_drop_last_batch_non_divisible():
+    annotated_samples = [create_sample_annotation(1) for _ in range(5)] + [
+        create_sample_annotation(0) for _ in range(5)
+    ]
+    dataset = SingleMetricAnnotation(name="metric", samples=annotated_samples)
+
+    # drop_last_batch=False keeps all samples across ceil(10 / 3) = 4 batches
+    keep_batches = dataset.stratified_batches(
+        batch_size=3, stratify_key="metric_output", drop_last_batch=False
+    )
+    assert len(keep_batches) == 4
+    assert [len(b) for b in keep_batches] == [3, 3, 3, 1]
+    seen_ids = [id(item) for b in keep_batches for item in b]
+    assert len(seen_ids) == 10
+    assert set(seen_ids) == {id(item) for item in annotated_samples}
+
+    # drop_last_batch=True keeps only floor(10 / 3) = 3 full batches and terminates
+    drop_batches = dataset.stratified_batches(
+        batch_size=3, stratify_key="metric_output", drop_last_batch=True
+    )
+    assert len(drop_batches) == 3
+    assert all(len(b) == 3 for b in drop_batches)
+    dropped_ids = [id(item) for b in drop_batches for item in b]
+    assert len(set(dropped_ids)) == 9
+
+
+def test_stratified_batches_empty_and_small_dataset():
+    empty_dataset = SingleMetricAnnotation(name="metric", samples=[])
+    assert (
+        empty_dataset.stratified_batches(
+            batch_size=3, stratify_key="metric_output", drop_last_batch=False
+        )
+        == []
+    )
+    assert (
+        empty_dataset.stratified_batches(
+            batch_size=3, stratify_key="metric_output", drop_last_batch=True
+        )
+        == []
+    )
+
+    small_samples = [create_sample_annotation(1), create_sample_annotation(0)]
+    small_dataset = SingleMetricAnnotation(name="metric", samples=small_samples)
+    assert (
+        small_dataset.stratified_batches(
+            batch_size=5, stratify_key="metric_output", drop_last_batch=True
+        )
+        == []
+    )
+    keep_small = small_dataset.stratified_batches(
+        batch_size=5, stratify_key="metric_output", drop_last_batch=False
+    )
+    assert len(keep_small) == 1
+    assert len(keep_small[0]) == 2
+
+
 @pytest.mark.parametrize("eval_sample", samples)
 def test_evaluation_dataset(eval_sample):
     dataset = EvaluationDataset(samples=[eval_sample, eval_sample])
