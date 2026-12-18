@@ -190,6 +190,29 @@ class TestQuotedSpansAlignmentCollections:
         assert result.reason == "Matched 0/1 quoted spans"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    @pytest.mark.parametrize(("opening", "closing"), [("'", "'"), ("‘", "’")])
+    async def test_abbreviated_year_does_not_hide_a_single_quoted_span(
+        self, apostrophe, opening, closing
+    ):
+        result = await QuotedSpansAlignment().ascore(
+            response=f"Class of {apostrophe}26\n{opening}Graduation is on Friday.{closing}",
+            retrieved_contexts=["Graduation is on Friday."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("apostrophe", ["'", "’"])
+    async def test_contraction_inside_a_single_quoted_span(self, apostrophe):
+        result = await QuotedSpansAlignment().ascore(
+            response=f"The notice says ‘We can{apostrophe}t\nopen the bridge today.’",
+            retrieved_contexts=[f"We can{apostrophe}t open the bridge today."],
+        )
+        assert result.value == 1.0
+        assert result.reason == "Matched 1/1 quoted spans"
+
+    @pytest.mark.asyncio
     async def test_partial_alignment(self):
         """Test partial match scenario."""
         metric = QuotedSpansAlignment()

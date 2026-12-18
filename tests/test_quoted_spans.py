@@ -85,3 +85,21 @@ def test_abbreviated_year_does_not_hide_a_double_quoted_span():
     )
     assert result["citation_alignment_quoted_spans"] == result["matched"] == 0.0
     assert result["total"] == 1.0
+
+
+def test_abbreviated_year_does_not_hide_a_single_quoted_span():
+    result = quoted_spans_alignment(
+        ["Class of '26\n'Graduation is on Friday.'"],
+        [["Graduation is on Friday."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0
+
+
+def test_contraction_inside_a_single_quoted_span():
+    result = quoted_spans_alignment(
+        ["The notice says 'We can't\nopen the bridge today.'"],
+        [["We can't open the bridge today."]],
+    )
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == result["total"] == 1.0

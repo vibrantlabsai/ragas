@@ -21,9 +21,11 @@ from typing import Dict, Sequence
 
 # Allow wrapped quotations without pairing an apostrophe with a double quote.
 # An inch mark cannot open a quotation.
+# A single-quoted span can contain apostrophes between word characters.
 _QUOTE_RE = re.compile(
     r"""(?:(?P<single>(?<!\w)')|(?<!\d)"|[`´])"""
-    r"""(?P<span>.*?)(?(single)'(?!\w)|["`´])""",
+    r"""(?P<span>(?(single)(?:[^']|(?<=\w)'(?=\w))*?|.*?))"""
+    r"""(?(single)'(?!\w)|["`´])""",
     re.DOTALL,
 )
 
