@@ -48,3 +48,35 @@ def test_no_quotes_returns_zero_with_zero_denominator():
     result = quoted_spans_alignment(answers, sources)
     assert result["citation_alignment_quoted_spans"] == 0.0
     assert result["total"] == 0.0
+
+
+def test_contractions_in_unquoted_prose_not_treated_as_quotes():
+    """Apostrophes in contractions should not be extracted as quoted spans."""
+    answers = ["It's important that the model doesn't hallucinate facts."]
+    sources = [["Accuracy matters."]]
+    result = quoted_spans_alignment(answers, sources)
+    assert result["citation_alignment_quoted_spans"] == 0.0
+    assert result["total"] == 0.0
+
+
+def test_double_quotes_containing_apostrophe():
+    """Double-quoted spans containing contractions should be extracted intact."""
+    answers = ['The guide says "don\'t skip the validation step" before release.']
+    sources = [["Always remember: don't skip the validation step when releasing."]]
+    result = quoted_spans_alignment(answers, sources)
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == 1.0
+    assert result["total"] == 1.0
+
+
+def test_curly_quotes_and_mismatched_delimiters():
+    """Curly double quotes should match while mismatched delimiters should not."""
+    answers = [
+        "The paper states \u201cdeep learning outperforms baselines\u201d "
+        "and not \"mismatched quote pair'."
+    ]
+    sources = [["Deep learning outperforms baselines on benchmarks."]]
+    result = quoted_spans_alignment(answers, sources)
+    assert result["citation_alignment_quoted_spans"] == 1.0
+    assert result["matched"] == 1.0
+    assert result["total"] == 1.0

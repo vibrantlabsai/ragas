@@ -21,7 +21,15 @@ from typing import Dict, Sequence
 
 # Regular expression to extract both straight and curly quoted spans.  Matches
 # pairs of quotes and captures the inner text.
-_QUOTE_RE = re.compile(r"[\"" "''`´](.*?)[\"" "''`´]")
+_QUOTE_RE = re.compile(
+    r'"(.*?)"'
+    r"|\u201c(.*?)\u201d"
+    r"|[\u201e\u201f](.*?)[\u201c\u201d]"
+    r"|(?<!\w)'(.*?)'(?!\w)"
+    r"|(?<!\w)\u2018(.*?)\u2019(?!\w)"
+    r"|`(.*?)`"
+    r"|\u00b4(.*?)\u00b4"
+)
 
 
 def _normalize(text: str) -> str:
@@ -49,7 +57,8 @@ def _extract_quoted_spans(answer: str, *, min_len: int = 3) -> Sequence[str]:
     """
     spans: list[str] = []
     for match in _QUOTE_RE.finditer(answer):
-        span = (match.group(1) or "").strip()
+        raw_span = next((group for group in match.groups() if group is not None), "")
+        span = raw_span.strip()
         # filter out spans shorter than min_len words
         if len(span.split()) >= min_len:
             spans.append(span)

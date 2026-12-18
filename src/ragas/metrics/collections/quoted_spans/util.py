@@ -6,7 +6,13 @@ import re
 import typing as t
 
 QUOTE_RE = re.compile(
-    r'["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4](.*?)["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4]'
+    r'"(.*?)"'
+    r"|\u201c(.*?)\u201d"
+    r"|[\u201e\u201f](.*?)[\u201c\u201d]"
+    r"|(?<!\w)'(.*?)'(?!\w)"
+    r"|(?<!\w)\u2018(.*?)\u2019(?!\w)"
+    r"|`(.*?)`"
+    r"|\u00b4(.*?)\u00b4"
 )
 
 
@@ -29,7 +35,8 @@ def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
     """
     spans: t.List[str] = []
     for match in QUOTE_RE.finditer(answer):
-        span = (match.group(1) or "").strip()
+        raw_span = next((group for group in match.groups() if group is not None), "")
+        span = raw_span.strip()
         if len(span.split()) >= min_len:
             spans.append(span)
     return spans
