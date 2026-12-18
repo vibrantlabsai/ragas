@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import os
+from collections import Counter
 from pathlib import Path
 from typing import Optional
 
+import datacompy
 import pandas as pd
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
@@ -11,8 +13,6 @@ from openai import AsyncOpenAI
 from ragas import Dataset, experiment
 from ragas.metrics.discrete import discrete_metric
 from ragas.metrics.result import MetricResult
-
-import datacompy
 
 from .db_utils import execute_sql
 from .text2sql_agent import Text2SQLAgent
@@ -54,6 +54,17 @@ def execution_accuracy(expected_sql: str, predicted_success: bool, predicted_res
             
             # Handle empty DataFrames
             if expected_result.empty and predicted_result.empty:
+                expected_columns = Counter(
+                    str(col).lower() for col in expected_result.columns
+                )
+                predicted_columns = Counter(
+                    str(col).lower() for col in predicted_result.columns
+                )
+                if expected_columns != predicted_columns:
+                    return MetricResult(
+                        value="incorrect",
+                        reason="Both queries returned no rows, but the result columns differ",
+                    )
                 return MetricResult(
                     value="correct",
                     reason="Both queries returned empty results"

@@ -276,6 +276,8 @@ Create your evaluation metrics using [Ragas discrete metrics](/concepts/metrics/
 
 ```python
 # File: examples/ragas_examples/text2sql/evals.py
+from collections import Counter
+
 from ragas.metrics.discrete import discrete_metric
 from ragas.metrics.result import MetricResult
 from ragas_examples.text2sql.db_utils import execute_sql
@@ -306,6 +308,17 @@ def execution_accuracy(expected_sql: str, predicted_success: bool, predicted_res
         ):
             # Handle empty DataFrames
             if expected_result.empty and predicted_result.empty:
+                expected_columns = Counter(
+                    str(col).lower() for col in expected_result.columns
+                )
+                predicted_columns = Counter(
+                    str(col).lower() for col in predicted_result.columns
+                )
+                if expected_columns != predicted_columns:
+                    return MetricResult(
+                        value="incorrect",
+                        reason="Both queries returned no rows, but the result columns differ",
+                    )
                 return MetricResult(
                     value="correct", reason="Both queries returned empty results"
                 )

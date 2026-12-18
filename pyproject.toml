@@ -179,6 +179,8 @@ dev = [
     "haystack-ai<3",
     "numpy<2.4",
     "openinference-instrumentation-langchain>=0.1.29",
+    # Run the Text-to-SQL example regression tests from the root workspace.
+    "ragas-examples[text2sql]",
     # Include all optional features
     "ragas[all,tracing,gdrive,ai-frameworks]",
 ]
