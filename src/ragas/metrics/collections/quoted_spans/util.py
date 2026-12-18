@@ -5,9 +5,11 @@ from __future__ import annotations
 import re
 import typing as t
 
+# A single-quoted span can contain apostrophes between word characters.
 QUOTE_RE = re.compile(
     r"""(?:(?P<single>‘|(?<!\w)['’])|(?<!\d)"|[“”„‟`´])"""
-    r"""(?P<span>.*?)(?(single)['‘’](?!\w)|["“”„‟`´])""",
+    r"""(?P<span>(?(single)(?:[^'‘’]|(?<=\w)['’](?=\w))*?|.*?))"""
+    r"""(?(single)['‘’](?!\w)|["“”„‟`´])""",
     re.DOTALL,
 )
 
