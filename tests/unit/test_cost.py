@@ -229,3 +229,97 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def test_anthropic_aggregates_all_generation_batches():
+    # Two batches (e.g. multiple prompts / n > 1): usage from every batch
+    # must be counted, not just the first.
+    result = LLMResult(
+        generations=[
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="first",
+                        response_metadata={
+                            "model": "claude-3-opus-20240229",
+                            "usage": {"input_tokens": 9, "output_tokens": 12},
+                        },
+                    )
+                )
+            ],
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="second",
+                        response_metadata={
+                            "model": "claude-3-opus-20240229",
+                            "usage": {"input_tokens": 5, "output_tokens": 7},
+                        },
+                    )
+                )
+            ],
+        ],
+        llm_output={},
+    )
+    assert get_token_usage_for_anthropic(result) == TokenUsage(
+        input_tokens=14, output_tokens=19, model="claude-3-opus-20240229"
+    )
+
+
+def test_bedrock_aggregates_all_generation_batches():
+    result = LLMResult(
+        generations=[
+            [
+                ChatGeneration(
+                    text="first",
+                    message=AIMessage(
+                        content="first",
+                        response_metadata={
+                            "usage": {"prompt_tokens": 10, "completion_tokens": 10},
+                            "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        },
+                    ),
+                )
+            ],
+            [
+                ChatGeneration(
+                    text="second",
+                    message=AIMessage(
+                        content="second",
+                        response_metadata={
+                            "usage": {"prompt_tokens": 3, "completion_tokens": 4},
+                            "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                        },
+                    ),
+                )
+            ],
+        ],
+        llm_output={},
+    )
+    assert get_token_usage_for_bedrock(result) == TokenUsage(
+        input_tokens=13,
+        output_tokens=14,
+        model="us.meta.llama3-1-70b-instruct-v1:0",
+    )
+
+
+def test_anthropic_and_bedrock_empty_generations_return_zero_usage():
+    empty = LLMResult(generations=[], llm_output={})
+    assert get_token_usage_for_anthropic(empty) == TokenUsage(
+        input_tokens=0, output_tokens=0
+    )
+    assert get_token_usage_for_bedrock(empty) == TokenUsage(
+        input_tokens=0, output_tokens=0
+    )
+
+    # Generations without response metadata also yield zero usage.
+    no_metadata = LLMResult(
+        generations=[[ChatGeneration(message=AIMessage(content="hi"))]],
+        llm_output={},
+    )
+    assert get_token_usage_for_anthropic(no_metadata) == TokenUsage(
+        input_tokens=0, output_tokens=0
+    )
+    assert get_token_usage_for_bedrock(no_metadata) == TokenUsage(
+        input_tokens=0, output_tokens=0
+    )
