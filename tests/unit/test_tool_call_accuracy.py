@@ -203,6 +203,47 @@ class TestToolCallAccuracy:
         assert score == 0.75  # (0.5 + 1.0) / 2
 
     @pytest.mark.asyncio
+    async def test_unexpected_extra_arguments_penalized(
+        self, tool_call_accuracy, mock_callbacks
+    ):
+        """Test that unexpected extra predicted arguments reduce the argument score."""
+        ref_tool_calls = [ToolCall(name="search", args={"query": "python"})]
+        pred_tool_calls = [
+            ToolCall(
+                name="search",
+                args={"query": "python", "extra": "unexpected"},
+            )
+        ]
+
+        sample = MultiTurnSample(
+            user_input=[AIMessage(content="Searching...", tool_calls=pred_tool_calls)],
+            reference_tool_calls=ref_tool_calls,
+        )
+
+        tool_call_accuracy.arg_comparison_metric.single_turn_ascore = AsyncMock(
+            return_value=1.0
+        )
+
+        score = await tool_call_accuracy._multi_turn_ascore(sample, mock_callbacks)
+        assert score == 0.5  # 1 matching expected arg out of 2 distinct arg keys
+
+    @pytest.mark.asyncio
+    async def test_empty_reference_args_with_extra_predicted_args(
+        self, tool_call_accuracy, mock_callbacks
+    ):
+        """Test that extra predicted arguments on a zero-arg reference tool call score 0.0."""
+        ref_tool_calls = [ToolCall(name="ping", args={})]
+        pred_tool_calls = [ToolCall(name="ping", args={"unexpected": "value"})]
+
+        sample = MultiTurnSample(
+            user_input=[AIMessage(content="Pinging...", tool_calls=pred_tool_calls)],
+            reference_tool_calls=ref_tool_calls,
+        )
+
+        score = await tool_call_accuracy._multi_turn_ascore(sample, mock_callbacks)
+        assert score == 0.0
+
+    @pytest.mark.asyncio
     async def test_wrong_tool_names(self, tool_call_accuracy, mock_callbacks):
         """Test case with wrong tool names."""
         ref_tool_calls = [ToolCall(name="search", args={"query": "python"})]

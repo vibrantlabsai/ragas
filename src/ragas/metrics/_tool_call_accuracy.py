@@ -35,7 +35,7 @@ class ToolCallAccuracy(MultiTurnMetric):
     Edge cases:
     - No predicted tool calls: returns 0.0
     - Length mismatch: compares only the overlapping portion and applies coverage penalty
-    - Missing arguments: contributes 0 to the argument score for that tool call
+    - Missing or unexpected arguments: reduce the argument score across the union of expected and predicted keys
 
     The final score is always between 0.0 and 1.0.
 
@@ -80,7 +80,8 @@ class ToolCallAccuracy(MultiTurnMetric):
                     callbacks,
                 )
 
-        return score / len(refs.keys())
+        total_args = len(refs.keys() | preds.keys())
+        return score / total_args
 
     @staticmethod
     def _sorted_key_for_tool_call(tc: ToolCall) -> t.Tuple[str, ...]:

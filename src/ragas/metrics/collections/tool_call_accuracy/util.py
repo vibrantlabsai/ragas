@@ -35,4 +35,5 @@ def exact_match_args(
         if arg in pred_args and str(pred_args[arg]) == str(ref_args[arg]):
             score += 1.0
 
-    return score / len(ref_args)
+    total_args = len(ref_args.keys() | pred_args.keys())
+    return score / total_args
