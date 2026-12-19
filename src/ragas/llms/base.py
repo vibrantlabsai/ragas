@@ -46,6 +46,7 @@ logger = logging.getLogger(__name__)
 
 # TypeVar for Instructor LLM response models
 InstructorTypeVar = t.TypeVar("T", bound=BaseModel)  # type: ignore
+_InstructorPrompt = t.Union[str, t.List[t.Dict[str, t.Any]]]
 
 MULTIPLE_COMPLETION_SUPPORTED: t.List[t.Type[BaseLanguageModel]] = [
     OpenAI,
@@ -1125,7 +1126,7 @@ class InstructorLLM(InstructorBaseRagasLLM):
                 asyncio.set_event_loop(None)
 
     def _generate_sync(
-        self, prompt: str, response_model: t.Type[InstructorTypeVar]
+        self, prompt: _InstructorPrompt, response_model: t.Type[InstructorTypeVar]
     ) -> InstructorTypeVar:
         """Execute a synchronous LLM call.
 
@@ -1186,7 +1187,7 @@ class InstructorLLM(InstructorBaseRagasLLM):
 
     async def agenerate(
         self,
-        prompt: str,
+        prompt: _InstructorPrompt,
         response_model: t.Type[InstructorTypeVar],
     ) -> InstructorTypeVar:
         """Asynchronously generate a response using the configured LLM."""

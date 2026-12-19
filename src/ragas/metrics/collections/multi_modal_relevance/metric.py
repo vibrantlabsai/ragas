@@ -126,44 +126,8 @@ class MultiModalRelevance(BaseMetric):
         )
 
         # Call the LLM with multimodal content
-        result = await self._evaluate_relevance(message_content)
+        result = await self.llm.agenerate(message_content, MultiModalRelevanceOutput)
 
         # Return score based on relevance verdict
         score = 1.0 if result.relevant else 0.0
         return MetricResult(value=score, reason=result.reason)
-
-    async def _evaluate_relevance(
-        self,
-        message_content: List[t.Dict[str, t.Any]],
-    ) -> MultiModalRelevanceOutput:
-        """
-        Evaluate relevance using the LLM with multimodal content.
-
-        Args:
-            message_content: List of content blocks (text and images)
-
-        Returns:
-            MultiModalRelevanceOutput with verdict and reason
-        """
-        # Build the messages for the LLM
-        messages = [{"role": "user", "content": message_content}]
-
-        # Get provider-specific kwargs
-        provider_kwargs = self.llm._map_provider_params()
-
-        # Call the LLM directly with multimodal messages
-        if self.llm.provider.lower() == "google":
-            result = await self.llm.client.create(
-                messages=messages,
-                response_model=MultiModalRelevanceOutput,
-                **provider_kwargs,
-            )
-        else:
-            result = await self.llm.client.chat.completions.create(
-                model=self.llm.model,
-                messages=messages,
-                response_model=MultiModalRelevanceOutput,
-                **provider_kwargs,
-            )
-
-        return result
