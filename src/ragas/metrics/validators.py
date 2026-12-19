@@ -60,7 +60,7 @@ class NumericValidator(BaseValidator):
         if not isinstance(self.allowed_values, (tuple, range)):
             return None  # Not a numeric metric
 
-        if not isinstance(result_value, (int, float)):
+        if isinstance(result_value, bool) or not isinstance(result_value, (int, float)):
             return f"Metric {self.name} returned '{result_value}' but expected a numeric value"
 
         if isinstance(self.allowed_values, tuple):
@@ -80,7 +80,9 @@ class RankingValidator(BaseValidator):
 
     def validate_result_value(self, result_value: t.Any) -> t.Optional[str]:
         """Validate that result value is a list with expected length."""
-        if not isinstance(self.allowed_values, int):
+        if isinstance(self.allowed_values, bool) or not isinstance(
+            self.allowed_values, int
+        ):
             return None  # Not a ranking metric
 
         if not isinstance(result_value, list):
@@ -106,7 +108,7 @@ def get_validator_for_allowed_values(
         return DiscreteValidator
     elif isinstance(allowed_values, (tuple, range)):
         return NumericValidator
-    elif isinstance(allowed_values, int):
+    elif isinstance(allowed_values, int) and not isinstance(allowed_values, bool):
         return RankingValidator
     else:
         # Default to discrete if unclear
@@ -119,7 +121,7 @@ def get_metric_type_name(allowed_values: AllowedValuesType) -> str:
         return "DiscreteMetric"
     elif isinstance(allowed_values, (tuple, range)):
         return "NumericMetric"
-    elif isinstance(allowed_values, int):
+    elif isinstance(allowed_values, int) and not isinstance(allowed_values, bool):
         return "RankingMetric"
     else:
         return "CustomMetric"
