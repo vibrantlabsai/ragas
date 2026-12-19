@@ -132,6 +132,24 @@ llm = llm_factory("mistral", provider="openai", client=client)
 # Uses Instructor adapter
 ```
 
+### Local Models on Apple Silicon (Rapid-MLX)
+
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) serves MLX models on a Mac through an OpenAI-compatible API. Install it with `pip install rapid-mlx` (Python 3.12+) and start the server in its own terminal:
+
+```bash
+rapid-mlx serve qwen3.5-4b-4bit --port 8000
+```
+
+```python
+from openai import OpenAI
+from ragas.llms import llm_factory
+
+# Rapid-MLX exposes an OpenAI-compatible API; no real key is needed
+client = OpenAI(api_key="rapid-mlx", base_url="http://localhost:8000/v1")
+llm = llm_factory("qwen3.5-4b-4bit", provider="openai", client=client)
+# Uses Instructor adapter
+```
+
 ### AWS Bedrock
 
 ```python
