@@ -6,7 +6,9 @@ import warnings
 import pytest
 from pydantic import BaseModel
 
+from ragas.dataset import Dataset
 from ragas.embeddings.base import BaseRagasEmbedding as BaseEmbedding
+from ragas.metrics import DiscreteMetric
 from ragas.prompt.dynamic_few_shot import DynamicFewShotPrompt
 
 
@@ -494,3 +496,124 @@ class TestDynamicFewShotPromptSaveLoad:
         formatted = loaded.format(question="Comment ça va? 🌈")
         assert "Comment ça va? 🌈" in formatted
         assert "😊" in formatted
+
+
+class _ModernOnlyEmbedding(BaseEmbedding):
+    """Strict BaseRagasEmbedding implementing only embed_text / aembed_text."""
+
+    def embed_text(self, text: str, **kwargs: t.Any) -> t.List[float]:
+        return [1.0, 0.0] if "cat" in text.lower() else [0.0, 1.0]
+
+    async def aembed_text(self, text: str, **kwargs: t.Any) -> t.List[float]:
+        return self.embed_text(text, **kwargs)
+
+
+class _LegacyAsyncEmbedTextEmbedding:
+    """Mimics legacy BaseRagasEmbeddings: async embed_text + sync embed_query."""
+
+    async def embed_text(self, text: str, is_async: bool = True) -> t.List[float]:
+        raise AssertionError("async embed_text should not be called synchronously")
+
+    def embed_query(self, text: str) -> t.List[float]:
+        return [1.0, 0.0] if "cat" in text.lower() else [0.0, 1.0]
+
+
+class _AsyncOnlyEmbedding:
+    """Invalid embedding exposing only an async embed_text coroutine."""
+
+    async def embed_text(self, text: str) -> t.List[float]:
+        return [1.0, 0.0]
+
+
+class TestDynamicFewShotEmbeddingCompatibility:
+    """Regression tests for modern BaseRagasEmbedding and legacy embed_query models."""
+
+    def test_dynamic_few_shot_prompt_supports_modern_embed_text_only_model(self):
+        embedding_model = _ModernOnlyEmbedding()
+        prompt = DynamicFewShotPrompt(
+            instruction="Classify: {text}",
+            examples=[
+                ({"text": "cat sleeps"}, {"label": "feline"}),
+                ({"text": "dog barks"}, {"label": "canine"}),
+            ],
+            embedding_model=embedding_model,
+            max_similar_examples=1,
+            similarity_threshold=0.9,
+        )
+
+        formatted = prompt.format(text="cat purrs")
+        assert "label: feline" in formatted
+        assert "label: canine" not in formatted
+
+    def test_dynamic_few_shot_prompt_uses_embed_query_when_embed_text_is_async(self):
+        embedding_model = _LegacyAsyncEmbedTextEmbedding()
+        prompt = DynamicFewShotPrompt(
+            instruction="Classify: {text}",
+            examples=[
+                ({"text": "cat sleeps"}, {"label": "feline"}),
+                ({"text": "dog barks"}, {"label": "canine"}),
+            ],
+            embedding_model=embedding_model,  # type: ignore[arg-type]
+            max_similar_examples=1,
+            similarity_threshold=0.9,
+        )
+
+        formatted = prompt.format(text="dog runs")
+        assert "label: canine" in formatted
+        assert "label: feline" not in formatted
+
+    def test_dynamic_few_shot_prompt_rejects_async_only_embedding_model(self):
+        with pytest.raises(AttributeError, match="synchronous"):
+            DynamicFewShotPrompt(
+                instruction="Classify: {text}",
+                examples=[({"text": "cat"}, {"label": "feline"})],
+                embedding_model=_AsyncOnlyEmbedding(),  # type: ignore[arg-type]
+            )
+
+    @pytest.mark.parametrize(
+        "embedding_model",
+        [_ModernOnlyEmbedding(), _LegacyAsyncEmbedTextEmbedding()],
+    )
+    def test_discrete_metric_align_works_with_modern_and_legacy_embeddings(
+        self, embedding_model
+    ):
+        metric = DiscreteMetric(
+            name="quality",
+            prompt="Rate '{response}' for '{question}'.",
+            allowed_values=["pass", "fail"],
+        )
+        train_dataset = Dataset(
+            name="align_train",
+            backend="inmemory",
+            data=[
+                {
+                    "question": "What is a cat?",
+                    "response": "A small feline.",
+                    "quality": "pass",
+                    "quality_reason": "Accurate.",
+                },
+                {
+                    "question": "What is a dog?",
+                    "response": "A rock.",
+                    "quality": "fail",
+                    "quality_reason": "Incorrect.",
+                },
+            ],
+        )
+
+        train_dataset.save()
+
+        metric.align(
+            train_dataset,
+            embedding_model,  # type: ignore[arg-type]
+            max_similar_examples=1,
+            similarity_threshold=0.9,
+        )
+
+        assert isinstance(metric.prompt, DynamicFewShotPrompt)
+        assert len(metric.prompt.example_store) == 2
+        formatted = metric.prompt.format(
+            question="Tell me about a cat", response="A cute feline."
+        )
+        assert "quality: pass" in formatted
+        assert "quality: fail" not in formatted

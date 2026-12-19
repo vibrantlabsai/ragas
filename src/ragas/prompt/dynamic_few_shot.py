@@ -3,6 +3,7 @@ from __future__ import annotations
 __all__ = ["SimpleExampleStore", "SimpleInMemoryExampleStore", "DynamicFewShotPrompt"]
 
 import gzip
+import inspect
 import json
 import typing as t
 import warnings
@@ -52,7 +53,19 @@ class SimpleInMemoryExampleStore(SimpleExampleStore):
 
         # Serialize the dictionary to text
         text = "\n".join([f"{k}: {v}" for k, v in data.items()])
-        return self.embedding_model.embed_query(text)
+
+        embed_query = getattr(self.embedding_model, "embed_query", None)
+        if callable(embed_query) and not inspect.iscoroutinefunction(embed_query):
+            return t.cast(t.List[float], embed_query(text))
+
+        embed_text = getattr(self.embedding_model, "embed_text", None)
+        if callable(embed_text) and not inspect.iscoroutinefunction(embed_text):
+            return t.cast(t.List[float], embed_text(text))
+
+        raise AttributeError(
+            f"Embedding model {type(self.embedding_model).__name__} must implement "
+            "a synchronous 'embed_text' or 'embed_query' method."
+        )
 
     def add_example(self, input: t.Dict, output: t.Dict) -> None:
         """Add an example to the store with its embedding."""
