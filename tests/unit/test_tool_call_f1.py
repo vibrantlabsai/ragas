@@ -60,3 +60,11 @@ async def test_tool_call_f1_extra_call():
     sample = make_sample(expected, predicted)
     score = await metric._multi_turn_ascore(sample)
     assert round(score, 2) == 0.67
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_both_empty():
+    # No predictions, no references -> correct abstention, F1=1.0
+    sample = make_sample([], [])
+    score = await metric._multi_turn_ascore(sample)
+    assert score == 1.0

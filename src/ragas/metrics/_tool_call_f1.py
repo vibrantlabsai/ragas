@@ -57,6 +57,10 @@ class ToolCallF1(MultiTurnMetric):
         fp = len(actual - expected)
         fn = len(expected - actual)
 
+        # Both empty: correct abstention, perfect match (matches ToolCallAccuracy)
+        if tp == 0 and fp == 0 and fn == 0:
+            return 1.0
+
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         f1 = (
