@@ -23,8 +23,8 @@ class RegexBasedExtractor(Extractor):
         return self.property_name, matches
 
 
-# This regex pattern matches URLs, including those starting with "http://", "https://", or "www."
-links_extractor_pattern = r"(?i)\b(?:https?://|www\.)\S+\b"
+# Allow path and query suffixes while trimming punctuation around links in prose.
+links_extractor_pattern = r"(?i)\b(?:https?://|www\.)\S*[\w/=-]"
 links_extractor = RegexBasedExtractor(
     pattern=links_extractor_pattern, is_multiline=True, property_name="links"
 )
