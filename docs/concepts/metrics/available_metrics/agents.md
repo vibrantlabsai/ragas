@@ -349,6 +349,8 @@ $$
 \text{F1} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
 $$
 
+When no tool calls are expected and the agent makes none, `ToolCallF1` returns `0.0`. That case has no positive calls to score for precision or recall. If your dataset includes turns where skipping tools is the correct behavior, [`ToolCallAccuracy`](#tool-call-accuracy) can distinguish a correct no-call turn (score `1.0`) from an unexpected call (score `0.0`).
+
 ### How is it different from Topic Adherence?
 
 While both `ToolCallF1` and `TopicAdherenceScore` uses precision, recall, and F1-score, they evaluate different aspects:
