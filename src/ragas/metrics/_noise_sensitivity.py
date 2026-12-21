@@ -148,6 +148,9 @@ class NoiseSensitivity(MetricWithLLM, SingleTurnMetric):
         ans_statements = await self._decompose_answer_into_statements(
             row["response"], row["user_input"], callbacks
         )
+
+        if not gt_statements or not ans_statements:
+            return float("nan")
         gt_verdictslist = []
         ans_verdictslist = []
 
