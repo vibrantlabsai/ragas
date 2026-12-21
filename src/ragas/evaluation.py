@@ -61,12 +61,18 @@ if t.TYPE_CHECKING:
 RAGAS_EVALUATION_CHAIN_NAME = "ragas evaluation"
 
 
-def _collect_judge_models(llm: t.Any, metrics: t.Sequence[Metric]) -> t.List[str]:
+def _collect_judge_models(
+    llm: t.Any,
+    metrics: t.Sequence[Metric],
+    served_offsets: t.Optional[t.Dict[int, int]] = None,
+) -> t.List[str]:
     """Distinct served model IDs observed by the run's LLMs (see #3222).
 
     The shared LLM is also assigned onto the metrics that had none, so the
     same instance is usually reachable both ways — it is counted once. Only
     `InstructorLLM` records served models; other LLM types contribute nothing.
+    `served_offsets` maps id(llm) to len(served_models) before the run, so an
+    LLM reused across evaluate() calls only reports models from this run.
     """
     models: t.List[str] = []
     seen: t.Set[int] = set()
@@ -74,7 +80,8 @@ def _collect_judge_models(llm: t.Any, metrics: t.Sequence[Metric]) -> t.List[str
     for candidate in candidates:
         if isinstance(candidate, InstructorLLM) and id(candidate) not in seen:
             seen.add(id(candidate))
-            for model in candidate.served_models:
+            offset = (served_offsets or {}).get(id(candidate), 0)
+            for model in candidate.served_models[offset:]:
                 if model not in models:
                     models.append(model)
     return models
@@ -223,6 +230,13 @@ async def aevaluate(
         # init all the models
         metric.init(run_config)
 
+    # Snapshot served-model counts so a reused LLM only reports this run's
+    # models, not models accumulated by earlier evaluate() calls.
+    served_offsets: t.Dict[int, int] = {}
+    for candidate in [llm] + [getattr(m, "llm", None) for m in metrics]:
+        if isinstance(candidate, InstructorLLM):
+            served_offsets[id(candidate)] = len(candidate.served_models)
+
     executor = Executor(
         desc="Evaluating",
         keep_progress_bar=True,
@@ -347,7 +361,7 @@ async def aevaluate(
             ),
             ragas_traces=tracer.traces,
             run_id=_run_id,
-            judge_models=_collect_judge_models(llm, metrics),
+            judge_models=_collect_judge_models(llm, metrics, served_offsets),
         )
         if not evaluation_group_cm.ended:
             evaluation_rm.on_chain_end({"scores": result.scores})
