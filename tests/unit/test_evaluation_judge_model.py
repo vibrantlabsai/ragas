@@ -131,6 +131,40 @@ def test_evaluate_records_served_snapshot(snapshot):
     assert snapshot in dump
 
 
+def test_to_pandas_keeps_metric_named_judge_model():
+    result = _result(["snapshot-A"])
+    result.scores = [{"judge_model": 1}]
+
+    df = result.to_pandas()
+
+    assert df["judge_model"].tolist() == [1]
+    assert result.judge_models == ["snapshot-A"]
+
+
+def test_evaluate_reused_llm_reports_only_this_runs_snapshot():
+    llm = llm_factory(
+        "gpt-4o-mini",
+        client=_mock_openai_client(snapshots=["snapshot-A", "snapshot-B"]),
+    )
+
+    with pytest.warns(DeprecationWarning):
+        first = evaluate(
+            _dataset(),
+            metrics=[AspectCritic(name="polite", definition="Is it polite?")],
+            llm=llm,
+            show_progress=False,
+        )
+        second = evaluate(
+            _dataset(),
+            metrics=[AspectCritic(name="polite", definition="Is it polite?")],
+            llm=llm,
+            show_progress=False,
+        )
+
+    assert first.judge_models == ["snapshot-A"]
+    assert second.judge_models == ["snapshot-B"]
+
+
 def test_evaluate_records_both_snapshots_when_alias_moves_mid_run():
     llm = llm_factory(
         "gpt-4o-mini",
