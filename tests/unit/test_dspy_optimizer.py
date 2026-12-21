@@ -415,6 +415,7 @@ class TestDSPyOptimizer:
 
         mock_metric = Mock()
         mock_metric.name = "test_metric"
+        mock_metric.get_prompts.return_value = {}
         optimizer.metric = mock_metric
         optimizer.llm = fake_llm
 
@@ -439,6 +440,7 @@ class TestDSPyOptimizer:
 
         mock_metric = Mock()
         mock_metric.name = "test_metric"
+        mock_metric.get_prompts.return_value = {}
         optimizer.metric = mock_metric
         optimizer.llm = fake_llm
 
@@ -455,7 +457,7 @@ class TestDSPyOptimizer:
 
         assert key1 != key2
 
-    @pytest.mark.skipif(not DSPY_AVAILABLE, reason="dspy-ai not installed")
+    @patch.dict("sys.modules", {"dspy": MagicMock()})
     @patch("ragas.optimizers.dspy_adapter.setup_dspy_llm")
     @patch("ragas.optimizers.dspy_adapter.pydantic_prompt_to_dspy_signature")
     @patch("ragas.optimizers.dspy_adapter.ragas_dataset_to_dspy_examples")
@@ -467,12 +469,13 @@ class TestDSPyOptimizer:
         mock_to_signature,
         mock_setup_llm,
         fake_llm,
+        tmp_path,
     ):
         """Test that cached results are returned on cache hit."""
         from ragas.cache import DiskCacheBackend
         from ragas.optimizers.dspy_optimizer import DSPyOptimizer
 
-        cache = DiskCacheBackend(cache_dir=".test_cache_dspy")
+        cache = DiskCacheBackend(cache_dir=str(tmp_path))
         optimizer = DSPyOptimizer(cache=cache)
 
         mock_metric = Mock()
@@ -518,10 +521,19 @@ class TestDSPyOptimizer:
         assert result1 == result2
         assert result1["test_prompt"] == "Optimized instruction"
 
-        cache.cache.close()
-        import shutil
+        prompt = mock_metric.get_prompts.return_value["test_prompt"]
+        prompt.instruction = "Check citations as well"
+        mock_optimized.signature.instructions = "Updated instruction"
+        assert optimizer.optimize(dataset, loss, {}) == {
+            "test_prompt": "Updated instruction"
+        }
+        assert mock_teleprompter.compile.call_count == 2
 
-        shutil.rmtree(".test_cache_dspy", ignore_errors=True)
+        prompt.instruction = "Test instruction"
+        assert optimizer.optimize(dataset, loss, {}) == result1
+        assert mock_teleprompter.compile.call_count == 2
+
+        cache.cache.close()
 
     @pytest.mark.skipif(not DSPY_AVAILABLE, reason="dspy-ai not installed")
     @patch("ragas.optimizers.dspy_adapter.setup_dspy_llm")
