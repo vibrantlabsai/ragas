@@ -146,6 +146,9 @@ class NoiseSensitivity(BaseMetric):
             response, user_input
         )
 
+        if not gt_statements or not ans_statements:
+            return MetricResult(value=float("nan"))
+
         # Step 2: Evaluate statement faithfulness against each retrieved context
         gt_verdictslist = []
         ans_verdictslist = []
