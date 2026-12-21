@@ -2,6 +2,7 @@
 
 import csv
 import typing as t
+from itertools import chain
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -29,6 +30,7 @@ class LocalCSVBackend(BaseBackend):
 
     Limitations:
         - Flattens complex data structures to strings
+        - Fields must fit within csv.field_size_limit() characters
         - Limited data type preservation (everything becomes strings)
         - Not suitable for nested objects, lists, or complex data
         - Use LocalJSONLBackend for complex data structures
@@ -85,6 +87,16 @@ class LocalCSVBackend(BaseBackend):
             with open(file_path, "w", newline="", encoding="utf-8") as f:
                 pass
             return
+
+        # The CSV writer accepts fields that the reader cannot load. Check
+        # headers and values before opening (and truncating) an existing file.
+        limit = csv.field_size_limit()
+        for fields in chain([data[0].keys()], (row.values() for row in data)):
+            if any(len(str(value)) > limit for value in fields if value is not None):
+                raise ValueError(
+                    f"CSV field exceeds the reader limit of {limit} characters. "
+                    "Use local/jsonl for longer text."
+                )
 
         # Write data to CSV
         with open(file_path, "w", newline="", encoding="utf-8") as f:

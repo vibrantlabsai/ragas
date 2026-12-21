@@ -89,6 +89,10 @@ For local development and small datasets, you can use CSV files:
 dataset = Dataset(name="my_eval", backend="local/csv", root_dir="./datasets")
 ```
 
+CSV headers and values must fit within Python's `csv.field_size_limit()` in characters.
+If a field exceeds this limit, saving raises `ValueError` before replacing the file.
+For longer documents, use `backend="local/jsonl"` when creating and loading the dataset.
+
 ### Cloud Storage
 
 For larger datasets or team collaboration, consider cloud backends:

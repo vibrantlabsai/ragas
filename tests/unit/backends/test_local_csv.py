@@ -1,5 +1,6 @@
 """Comprehensive tests for LocalCSVBackend to test serialization edge cases."""
 
+import csv
 import tempfile
 from datetime import date, datetime
 from pathlib import Path
@@ -430,6 +431,30 @@ class TestErrorHandling:
         print(f"Original null: {data[0]['null_value']}")
         print(f"Loaded null: {loaded_data[0]['null_value']}")
         print(f"Loaded empty: '{loaded_data[0]['empty_string']}'")
+
+    @pytest.mark.parametrize("kind", ["dataset", "experiment"])
+    @pytest.mark.parametrize("oversized", ["header", "second_row"])
+    def test_field_limit_preserves_existing_file(self, backend, kind, oversized):
+        save = getattr(backend, f"save_{kind}")
+        load = getattr(backend, f"load_{kind}")
+        previous = csv.field_size_limit(32)
+        try:
+            original = [{"text": "ب" * 32}]
+            save("sample", original)
+            assert load("sample") == original
+
+            too_long = "ب" * 33
+            replacement = (
+                [{too_long: "value"}]
+                if oversized == "header"
+                else [{"text": "short"}, {"text": too_long}]
+            )
+            with pytest.raises(ValueError, match="32.*local/jsonl"):
+                save("sample", replacement)
+            assert load("sample") == original
+            assert csv.field_size_limit() == 32
+        finally:
+            csv.field_size_limit(previous)
 
     def test_large_text_fields(self, backend):
         """Test handling of large text fields."""
