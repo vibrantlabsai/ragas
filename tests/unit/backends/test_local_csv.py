@@ -466,3 +466,21 @@ class TestErrorHandling:
             print(f"Malformed CSV loaded: {loaded_data}")
         except Exception as e:
             print(f"Malformed CSV failed to load: {e}")
+
+    def test_save_rows_with_extra_keys_after_first_row(self, backend):
+        """Rows introducing new keys after row 0 must not raise ValueError."""
+        data = [
+            {"a": 1},
+            {"a": 2, "b": 3},
+            {"c": 4, "a": 5},
+        ]
+
+        backend.save_dataset("heterogeneous", data)
+        loaded_data = backend.load_dataset("heterogeneous")
+
+        assert list(loaded_data[0].keys()) == ["a", "b", "c"]
+        assert loaded_data == [
+            {"a": "1", "b": "", "c": ""},
+            {"a": "2", "b": "3", "c": ""},
+            {"a": "5", "b": "", "c": "4"},
+        ]
