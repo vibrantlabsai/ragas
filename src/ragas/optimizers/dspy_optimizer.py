@@ -170,6 +170,7 @@ class DSPyOptimizer(Optimizer):
         if self._dspy is None:
             raise RuntimeError("DSPy module not loaded.")
 
+        cache_key = None
         if self.cache is not None:
             cache_key = self._generate_cache_key(dataset, loss, config)
             if self.cache.has_key(cache_key):
@@ -229,8 +230,7 @@ class DSPyOptimizer(Optimizer):
                 f"Optimized prompt for {prompt_name}: {optimized_instruction[:100]}..."
             )
 
-        if self.cache is not None:
-            cache_key = self._generate_cache_key(dataset, loss, config)
+        if self.cache is not None and cache_key is not None:
             self.cache.set(cache_key, optimized_prompts)
             logger.info("Cached optimization results")
 
@@ -290,6 +290,10 @@ class DSPyOptimizer(Optimizer):
 
         cache_data = {
             "metric_name": self.metric.name,
+            "instructions": {
+                name: prompt.instruction
+                for name, prompt in self.metric.get_prompts().items()
+            },
             "dataset_hash": hashlib.sha256(
                 json.dumps(dataset.model_dump(), sort_keys=True).encode()
             ).hexdigest(),
