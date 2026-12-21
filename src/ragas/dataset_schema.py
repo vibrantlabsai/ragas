@@ -500,7 +500,7 @@ class EvaluationResult:
         assert len(self.scores) == len(self.dataset)
         # convert both to pandas dataframes and concatenate
         scores_df = pd.DataFrame(self.scores)
-        if self.judge_models:
+        if self.judge_models and "judge_model" not in scores_df:
             scores_df["judge_model"] = ", ".join(self.judge_models)
         dataset_df = self.dataset.to_pandas()
         return pd.concat([dataset_df, scores_df], axis=1)
