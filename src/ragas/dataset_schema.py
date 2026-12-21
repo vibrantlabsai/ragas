@@ -434,9 +434,12 @@ class EvaluationResult:
     run_id: t.Optional[UUID] = None
 
     def __post_init__(self):
-        # transform scores from list of dicts to dict of lists
+        # Keep metrics in first-seen order, including those absent from the first row.
+        metrics = self.scores[0].copy()
+        for row in self.scores[1:]:
+            metrics.update(row)
         self._scores_dict = {
-            k: [d[k] for d in self.scores] for k in self.scores[0].keys()
+            key: [row.get(key, np.nan) for row in self.scores] for key in metrics
         }
 
         values = []
