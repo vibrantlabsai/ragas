@@ -132,6 +132,26 @@ llm = llm_factory("mistral", provider="openai", client=client)
 # Uses Instructor adapter
 ```
 
+### OpenAI-Compatible Gateways (MartLLM)
+
+Hosted gateways that expose the OpenAI Chat Completions API work the same way as the Ollama example above: point an `OpenAI` client at the gateway's base URL and pass that client to `llm_factory`.
+
+```python
+import os
+from openai import OpenAI
+from ragas.llms import llm_factory
+
+# MartLLM is an OpenAI-compatible gateway: https://api.martllm.com/v1
+# MARTLLM_API_KEY holds your ull_... key
+client = OpenAI(
+    api_key=os.environ["MARTLLM_API_KEY"],
+    base_url="https://api.martllm.com/v1",
+)
+llm = llm_factory("deepseek/deepseek-v4-flash", provider="openai", client=client)
+```
+
+Model IDs keep their `vendor/model` prefix, so copy them as listed by the gateway's `/v1/models` endpoint.
+
 ### AWS Bedrock
 
 ```python
