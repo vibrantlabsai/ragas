@@ -297,3 +297,58 @@ def test_analytics_batcher_flush(monkeypatch, evaluation_events, expected_num_ro
     assert flush_mock_call_count[0] == math.ceil(
         sum(expected_num_rows_set) / BATCH_SIZE
     )
+
+
+def test_multi_turn_metric_logs_multi_turn_evaluation_type_sync(monkeypatch):
+    from ragas.dataset_schema import MultiTurnSample
+    from ragas.messages import HumanMessage
+    from ragas.metrics.base import MultiTurnMetric
+    import ragas.metrics.base as metrics_base
+
+    class _DummyMultiTurn(MultiTurnMetric):
+        name = "dummy_multi_turn"
+
+        def init(self, run_config):
+            pass
+
+        async def _multi_turn_ascore(self, sample, callbacks):
+            return 1.0
+
+    logged = []
+    monkeypatch.setattr(
+        metrics_base._analytics_batcher, "add_evaluation", logged.append
+    )
+    metric = _DummyMultiTurn()
+    sample = MultiTurnSample(user_input=[HumanMessage(content="hi")])
+
+    assert metric.multi_turn_score(sample) == 1.0
+    assert len(logged) == 1
+    assert logged[0].evaluation_type == "MULTI_TURN"
+
+
+@pytest.mark.asyncio
+async def test_multi_turn_metric_logs_multi_turn_evaluation_type_async(monkeypatch):
+    from ragas.dataset_schema import MultiTurnSample
+    from ragas.messages import HumanMessage
+    from ragas.metrics.base import MultiTurnMetric
+    import ragas.metrics.base as metrics_base
+
+    class _DummyMultiTurn(MultiTurnMetric):
+        name = "dummy_multi_turn"
+
+        def init(self, run_config):
+            pass
+
+        async def _multi_turn_ascore(self, sample, callbacks):
+            return 1.0
+
+    logged = []
+    monkeypatch.setattr(
+        metrics_base._analytics_batcher, "add_evaluation", logged.append
+    )
+    metric = _DummyMultiTurn()
+    sample = MultiTurnSample(user_input=[HumanMessage(content="hi")])
+
+    assert await metric.multi_turn_ascore(sample) == 1.0
+    assert len(logged) == 1
+    assert logged[0].evaluation_type == "MULTI_TURN"
