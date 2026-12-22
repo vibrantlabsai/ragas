@@ -170,6 +170,18 @@ class TestBasicFunctionality:
         assert sorted(datasets) == ["dataset1", "dataset2"]
         assert experiments == ["experiment1"]
 
+    def test_save_rows_with_fields_added_after_first_row(self, backend):
+        """A later row may introduce fields the first row lacks (#3304)."""
+        backend.save_dataset("mixed", [{"a": 1}, {"a": 2, "b": 3}, {"c": 4}])
+
+        loaded_data = backend.load_dataset("mixed")
+        # CSV stores values as strings; fields a row lacks come back empty.
+        assert loaded_data == [
+            {"a": "1", "b": "", "c": ""},
+            {"a": "2", "b": "3", "c": ""},
+            {"a": "", "b": "", "c": "4"},
+        ]
+
     def test_save_empty_data(self, backend):
         """Test saving empty datasets."""
         backend.save_dataset("empty_dataset", [])

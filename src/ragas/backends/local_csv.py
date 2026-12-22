@@ -88,7 +88,8 @@ class LocalCSVBackend(BaseBackend):
 
         # Write data to CSV
         with open(file_path, "w", newline="", encoding="utf-8") as f:
-            fieldnames = data[0].keys()
+            # Union of all rows' keys, in first-seen order: later rows may add fields.
+            fieldnames = list(dict.fromkeys(key for row in data for key in row))
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(data)
