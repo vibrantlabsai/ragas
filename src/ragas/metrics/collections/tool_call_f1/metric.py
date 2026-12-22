@@ -99,6 +99,11 @@ class ToolCallF1(BaseMetric):
                 for call in msg.tool_calls:
                     actual.add(tool_call_to_hashable(call))
 
+        # Nothing expected and nothing called is a correct abstention, scored 1.0
+        # as in ToolCallAccuracy, not 0.0 like a wrong call.
+        if not expected and not actual:
+            return MetricResult(value=1.0)
+
         # Calculate set-based metrics
         true_positives = len(actual & expected)
         false_positives = len(actual - expected)

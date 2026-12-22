@@ -53,6 +53,11 @@ class ToolCallF1(MultiTurnMetric):
                 for call in msg.tool_calls:
                     actual.add((call.name, _make_hashable(call.args)))
 
+        # Nothing expected and nothing called is a correct abstention, scored 1.0
+        # as in ToolCallAccuracy, not 0.0 like a wrong call.
+        if not expected and not actual:
+            return 1.0
+
         tp = len(actual & expected)
         fp = len(actual - expected)
         fn = len(expected - actual)

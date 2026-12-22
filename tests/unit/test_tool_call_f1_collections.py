@@ -150,8 +150,9 @@ class TestToolCallF1Collections:
             user_input=user_input,
             reference_tool_calls=[],
         )
-        # No predictions, no references -> F1=0.0
-        assert result.value == 0.0
+        # Nothing expected and nothing called is a correct abstention -> 1.0,
+        # as in ToolCallAccuracy (a wrong call when none is expected stays 0.0)
+        assert result.value == 1.0
 
     @pytest.mark.asyncio
     async def test_only_predicted_no_reference(self, tool_call_f1):
