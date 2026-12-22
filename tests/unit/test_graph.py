@@ -435,3 +435,15 @@ class TestFindIndirectClusters:
             {node_x, node_y, node_z},
         ]
         self.assert_sets_equal(clusters, expected_clusters)
+
+
+def test_get_property_with_mixed_case_keys():
+    node = Node(properties={"Summary": "a summary"})
+    other = Node()
+    rel = Relationship(
+        source=node, target=other, type="sim", properties={"Cosine_Similarity": 0.9}
+    )
+
+    assert node.get_property("Summary") == "a summary"
+    assert node.get_property("summary") == "a summary"
+    assert rel.get_property("cosine_similarity") == 0.9

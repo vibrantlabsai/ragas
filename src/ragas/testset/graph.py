@@ -13,6 +13,17 @@ from pydantic import BaseModel, Field, field_serializer
 from tqdm.auto import tqdm
 
 
+def _get_property(properties: dict, key: str) -> t.Optional[t.Any]:
+    key = key.lower()
+    if key in properties:
+        return properties[key]
+    # properties passed to the constructor keep their original case
+    for name, value in properties.items():
+        if name.lower() == key:
+            return value
+    return None
+
+
 class UUIDEncoder(json.JSONEncoder):
     def default(self, o):
         if isinstance(o, uuid.UUID):
@@ -78,7 +89,7 @@ class Node(BaseModel):
         -----
         The key is case-insensitive.
         """
-        return self.properties.get(key.lower(), None)
+        return _get_property(self.properties, key)
 
     def __hash__(self) -> int:
         return hash(self.id)
@@ -121,7 +132,7 @@ class Relationship(BaseModel):
         """
         Retrieves a property value by key. The key is case-insensitive.
         """
-        return self.properties.get(key.lower(), None)
+        return _get_property(self.properties, key)
 
     def __repr__(self) -> str:
         return f"Relationship(Node(id: {str(self.source.id)[:6]}) {'<->' if self.bidirectional else '->'} Node(id: {str(self.target.id)[:6]}), type: {self.type}, properties: {list(self.properties.keys())})"
