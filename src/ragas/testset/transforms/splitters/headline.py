@@ -11,6 +11,26 @@ class HeadlineSplitter(Splitter):
     min_tokens: int = 300
     max_tokens: int = 1000
 
+    def _fit_part(self, text: str) -> t.Iterator[str]:
+        """Recheck the word estimate, splitting unspaced text at character boundaries."""
+        if not text:
+            return
+        # A single code point can itself cost several tokens. Keep it intact.
+        if len(text) == 1 or num_tokens_from_string(text) <= self.max_tokens:
+            yield text
+            return
+
+        middle = len(text) // 2
+        boundary = text.rfind(" ", 0, middle + 1)
+        if boundary < 0:
+            boundary = text.find(" ", middle)
+        if boundary < 0:
+            yield from self._fit_part(text[:middle])
+            yield from self._fit_part(text[middle:])
+        else:
+            yield from self._fit_part(text[:boundary])
+            yield from self._fit_part(text[boundary + 1 :])
+
     def adjust_chunks(self, chunks):
         adjusted_chunks = []
         current_chunk = ""
@@ -28,7 +48,7 @@ class HeadlineSplitter(Splitter):
                 split_point = max(1, int(len(words) * split_ratio))
 
                 chunk_part = " ".join(words[:split_point])
-                adjusted_chunks.append(chunk_part)
+                adjusted_chunks.extend(self._fit_part(chunk_part))
 
                 # Continue with remaining part
                 chunk = " ".join(words[split_point:])
