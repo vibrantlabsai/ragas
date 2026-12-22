@@ -16,7 +16,7 @@ Usage::
     )
 
     ndcg = NDCGScore(k=5)
-    print(ndcg.single_turn_score(sample))   # 0.9307
+    print(ndcg.single_turn_score(sample))   # 0.9197
 
     mrr = MRRScore()
     print(mrr.single_turn_score(sample))    # 1.0
@@ -44,11 +44,20 @@ def _dcg(relevances: list[float], k: int | None = None) -> float:
     return sum(rel / math.log2(rank + 2) for rank, rel in enumerate(rels))
 
 
+def _dedupe(retrieved: list) -> list:
+    """Drop repeated IDs, keeping the first (highest-ranked) occurrence."""
+    return list(dict.fromkeys(retrieved))
+
+
 def _ndcg(retrieved: list, relevant: set, k: int | None = None) -> float:
-    """NDCG@K — normalized against the ideal DCG."""
-    rels = [1.0 if doc_id in relevant else 0.0 for doc_id in retrieved]
-    ideal = sorted(rels, reverse=True)
-    idcg = _dcg(ideal, k)
+    """NDCG@K, normalized against the ideal DCG of all relevant documents.
+
+    The ideal ranking places every relevant document first, including ones
+    the retriever missed, so missing a relevant document lowers the score.
+    """
+    rels = [1.0 if doc_id in relevant else 0.0 for doc_id in _dedupe(retrieved)]
+    n_ideal = len(relevant) if k is None else min(len(relevant), k)
+    idcg = _dcg([1.0] * n_ideal)
     if idcg == 0.0:
         return 0.0
     return _dcg(rels, k) / idcg
@@ -64,7 +73,7 @@ def _reciprocal_rank(retrieved: list, relevant: set) -> float:
 
 def _precision_at_k(retrieved: list, relevant: set, k: int) -> float:
     """Fraction of the top-K retrieved documents that are relevant."""
-    top_k = retrieved[:k]
+    top_k = _dedupe(retrieved)[:k]
     if not top_k:
         return 0.0
     return sum(1 for doc_id in top_k if doc_id in relevant) / len(top_k)
@@ -74,7 +83,7 @@ def _recall_at_k(retrieved: list, relevant: set, k: int) -> float:
     """Fraction of relevant documents captured in the top-K results."""
     if not relevant:
         return 0.0
-    top_k = retrieved[:k]
+    top_k = _dedupe(retrieved)[:k]
     return sum(1 for doc_id in top_k if doc_id in relevant) / len(relevant)
 
 
