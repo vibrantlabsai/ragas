@@ -27,8 +27,7 @@ class BasePrompt(ABC):
         language: str = "english",
         original_hash: t.Optional[str] = None,
     ):
-        if name is None:
-            self.name = camel_to_snake(self.__class__.__name__)
+        self.name = camel_to_snake(self.__class__.__name__) if name is None else name
 
         self.language = language
         self.original_hash = original_hash

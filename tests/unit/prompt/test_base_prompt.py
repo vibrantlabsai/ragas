@@ -15,6 +15,16 @@ class DummyPrompt(BasePrompt):
         return ["dummy"] * n
 
 
+class TestBasePromptName:
+    def test_explicit_name_is_kept(self):
+        prompt = DummyPrompt(name="custom")
+        assert prompt.name == "custom"
+        assert "name=custom" in repr(prompt)
+
+    def test_default_name_is_snake_case_class_name(self):
+        assert DummyPrompt().name == "dummy_prompt"
+
+
 class TestBasePromptSaveLoad:
     def test_save_basic(self, tmp_path):
         prompt = DummyPrompt(name="test_prompt", language="english")
