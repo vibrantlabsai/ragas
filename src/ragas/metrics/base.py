@@ -844,7 +844,11 @@ def create_auto_response_model(name: str, **fields) -> t.Type["BaseModel"]:
 
 @dataclass(repr=False)
 class SimpleLLMMetric(SimpleBaseMetric):
-    """LLM-based metric that uses prompts to generate structured responses."""
+    """LLM-based metric that uses prompts to generate structured responses.
+
+    For batch scoring, an explicit ``llm`` keyword argument overrides every
+    input's LLM. Otherwise, inputs without an LLM inherit the first input's LLM.
+    """
 
     prompt: t.Optional[t.Union[str, "Prompt"]] = None
     _response_model: t.Type["BaseModel"] = field(init=False)
@@ -910,27 +914,34 @@ class SimpleLLMMetric(SimpleBaseMetric):
         result.traces = traces
         return result
 
+    @staticmethod
+    def _prepare_batch_inputs(
+        inputs: t.List[t.Dict[str, t.Any]], llm: t.Any
+    ) -> t.List[t.Dict[str, t.Any]]:
+        if llm is not None:
+            return [{**row, "llm": llm} for row in inputs]
+
+        default_llm = inputs[0].get("llm") if inputs else None
+        if default_llm is None:
+            return inputs
+        return [
+            row if row.get("llm") is not None else {**row, "llm": default_llm}
+            for row in inputs
+        ]
+
     def batch_score(
         self, inputs: t.List[t.Dict[str, t.Any]], **kwargs
     ) -> t.List["MetricResult"]:
-        # Override base method to maintain compatibility
-        llm = kwargs.get("llm") or inputs[0].get("llm") if inputs else None
-        if llm:
-            # Add llm to each input
-            inputs_with_llm = [{**input_dict, "llm": llm} for input_dict in inputs]
-            return super().batch_score(inputs_with_llm)
-        return super().batch_score(inputs)
+        return super().batch_score(
+            self._prepare_batch_inputs(inputs, kwargs.get("llm"))
+        )
 
     async def abatch_score(
         self, inputs: t.List[t.Dict[str, t.Any]], **kwargs
     ) -> t.List["MetricResult"]:
-        # Override base method to maintain compatibility
-        llm = kwargs.get("llm") or inputs[0].get("llm") if inputs else None
-        if llm:
-            # Add llm to each input
-            inputs_with_llm = [{**input_dict, "llm": llm} for input_dict in inputs]
-            return await super().abatch_score(inputs_with_llm)
-        return await super().abatch_score(inputs)
+        return await super().abatch_score(
+            self._prepare_batch_inputs(inputs, kwargs.get("llm"))
+        )
 
     def save(self, path: t.Optional[str] = None) -> None:
         """
