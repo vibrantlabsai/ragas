@@ -235,3 +235,29 @@ class TestLangchainLLMWrapperBypassN:
             assert mock_llm._n_passed is None
             # Result should still have 3 generations
             assert len(result.generations[0]) == 3
+
+
+def test_litellm_structured_llm_async_client_generate_tracks_once():
+    from types import SimpleNamespace
+    from pydantic import BaseModel
+    from ragas.llms.litellm_llm import LiteLLMStructuredLLM
+
+    class Out(BaseModel):
+        value: str
+
+    async def fake_create(**kwargs):
+        return Out(value="ok")
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=fake_create))
+    )
+    llm = LiteLLMStructuredLLM(client=client, model="gpt-4o", provider="openai")
+    assert llm.is_async is True
+
+    events = []
+    with patch("ragas.llms.litellm_llm.track", side_effect=events.append):
+        res = llm.generate("hi", Out)
+
+    assert res == Out(value="ok")
+    assert len(events) == 1
+    assert events[0].is_async is True
