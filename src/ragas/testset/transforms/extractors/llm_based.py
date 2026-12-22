@@ -177,6 +177,8 @@ class SummaryExtractor(LLMBasedExtractor):
         if node_text is None:
             return self.property_name, None
         chunks = self.split_text_by_token_limit(node_text, self.max_token_limit)
+        if not chunks:
+            return self.property_name, None
         result = await self.prompt.generate(self.llm, data=StringIO(text=chunks[0]))
         return self.property_name, result.text
 
@@ -233,6 +235,8 @@ class TitleExtractor(LLMBasedExtractor):
         if node_text is None:
             return self.property_name, None
         chunks = self.split_text_by_token_limit(node_text, self.max_token_limit)
+        if not chunks:
+            return self.property_name, None
         result = await self.prompt.generate(self.llm, data=StringIO(text=chunks[0]))
         return self.property_name, result.text
 
@@ -342,6 +346,8 @@ class TopicDescriptionExtractor(LLMBasedExtractor):
         if node_text is None:
             return self.property_name, None
         chunks = self.split_text_by_token_limit(node_text, self.max_token_limit)
+        if not chunks:
+            return self.property_name, None
         result = await self.prompt.generate(self.llm, data=StringIO(text=chunks[0]))
         return self.property_name, result.description
 
