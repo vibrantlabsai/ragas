@@ -205,16 +205,16 @@ class LiteLLMStructuredLLM(InstructorBaseRagasLLM):
                 **self.model_args,
             )
 
-        # Track the usage
-        track(
-            LLMUsageEvent(
-                provider=self.provider,
-                model=self.model,
-                llm_type="litellm",
-                num_requests=1,
-                is_async=self.is_async,
+            # Track the usage (agenerate() already tracks usage for async calls)
+            track(
+                LLMUsageEvent(
+                    provider=self.provider,
+                    model=self.model,
+                    llm_type="litellm",
+                    num_requests=1,
+                    is_async=self.is_async,
+                )
             )
-        )
         return result
 
     async def agenerate(
