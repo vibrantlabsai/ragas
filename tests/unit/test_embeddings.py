@@ -76,3 +76,41 @@ def test_backward_compatibility_alias():
     # They should be the same class
     assert RagasBaseEmbedding is BaseRagasEmbedding
     print("Backward compatibility confirmed: RagasBaseEmbedding is BaseRagasEmbedding")
+
+
+def test_huggingface_embeddings_is_instantiable_and_async(monkeypatch):
+    """HuggingfaceEmbeddings implements the async methods of BaseRagasEmbeddings."""
+    import asyncio
+    import sys
+    import types
+    from unittest.mock import MagicMock
+
+    st = types.ModuleType("sentence_transformers")
+    st.SentenceTransformer = MagicMock()  # type: ignore[attr-defined]
+    st.CrossEncoder = MagicMock()  # type: ignore[attr-defined]
+    tf = types.ModuleType("transformers")
+    tf.AutoConfig = MagicMock(  # type: ignore[attr-defined]
+        from_pretrained=MagicMock(return_value=MagicMock(architectures=[]))
+    )
+    modeling_auto = types.ModuleType("transformers.models.auto.modeling_auto")
+    modeling_auto.MODEL_FOR_SEQUENCE_CLASSIFICATION_MAPPING_NAMES = {}  # type: ignore[attr-defined]
+    for name, mod in {
+        "sentence_transformers": st,
+        "transformers": tf,
+        "transformers.models": types.ModuleType("transformers.models"),
+        "transformers.models.auto": types.ModuleType("transformers.models.auto"),
+        "transformers.models.auto.modeling_auto": modeling_auto,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+
+    from ragas.embeddings.base import HuggingfaceEmbeddings
+
+    emb = HuggingfaceEmbeddings(model_name="some-model")
+    monkeypatch.setattr(
+        HuggingfaceEmbeddings,
+        "embed_documents",
+        lambda self, texts: [[float(len(t))] for t in texts],
+    )
+
+    assert asyncio.run(emb.aembed_documents(["a", "bcd"])) == [[1.0], [3.0]]
+    assert asyncio.run(emb.aembed_query("xy")) == [2.0]
