@@ -62,12 +62,14 @@ class JaccardSimilarityBuilder(RelationshipBuilder):
         Generates a coroutine task for finding similar pairs, which can be scheduled/executed by an Executor.
         """
 
+        filtered_kg = self.filter(kg)
+
         async def find_and_add_relationships():
-            similar_pairs = self._find_similar_embedding_pairs(kg)
+            similar_pairs = self._find_similar_embedding_pairs(filtered_kg)
             for i, j, similarity_float in similar_pairs:
                 rel = Relationship(
-                    source=kg.nodes[i],
-                    target=kg.nodes[j],
+                    source=filtered_kg.nodes[i],
+                    target=filtered_kg.nodes[j],
                     type=self.new_property_name,
                     properties={self.new_property_name: similarity_float},
                     bidirectional=True,

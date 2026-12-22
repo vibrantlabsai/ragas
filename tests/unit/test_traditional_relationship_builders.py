@@ -367,6 +367,29 @@ class TestJaccardSimilarityBuilder:
         with pytest.raises(ValueError, match="has no entities"):
             await builder.transform(kg)
 
+    def test_generate_execution_plan_respects_filter_nodes(self):
+        import asyncio
+
+        chunk1 = Node(type=NodeType.CHUNK, properties={"entities": {"a", "b"}})
+        chunk2 = Node(type=NodeType.CHUNK, properties={"entities": {"a", "b"}})
+        # The document has no entities, so it must be filtered out before pairing.
+        document = Node(type=NodeType.DOCUMENT, properties={})
+        kg = KnowledgeGraph(nodes=[document, chunk1, chunk2])
+        builder = JaccardSimilarityBuilder(
+            property_name="entities",
+            threshold=0.5,
+            filter_nodes=lambda node: node.type == NodeType.CHUNK,
+        )
+
+        for coroutine in builder.generate_execution_plan(kg):
+            asyncio.run(coroutine)
+
+        assert len(kg.relationships) == 1
+        assert {kg.relationships[0].source.id, kg.relationships[0].target.id} == {
+            chunk1.id,
+            chunk2.id,
+        }
+
     @pytest.mark.asyncio
     async def test_apply_transforms_cosine_similarity_builder(self, simple_kg):
         from ragas.run_config import RunConfig
