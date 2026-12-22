@@ -229,3 +229,67 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def test_anthropic_and_bedrock_multi_prompt_token_usage():
+    anthropic_multi = LLMResult(
+        generations=[
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="a",
+                        response_metadata={
+                            "model": "claude-3-opus-20240229",
+                            "usage": {"input_tokens": 5, "output_tokens": 7},
+                        },
+                    )
+                )
+            ],
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="b",
+                        response_metadata={
+                            "model": "claude-3-opus-20240229",
+                            "usage": {"input_tokens": 11, "output_tokens": 13},
+                        },
+                    )
+                )
+            ],
+        ]
+    )
+    assert get_token_usage_for_anthropic(anthropic_multi) == TokenUsage(
+        input_tokens=16, output_tokens=20, model="claude-3-opus-20240229"
+    )
+
+    bedrock_multi = LLMResult(
+        generations=[
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="a",
+                        response_metadata={
+                            "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                            "usage": {"prompt_tokens": 4, "completion_tokens": 6},
+                        },
+                    )
+                )
+            ],
+            [
+                ChatGeneration(
+                    message=AIMessage(
+                        content="b",
+                        response_metadata={
+                            "model_id": "us.meta.llama3-1-70b-instruct-v1:0",
+                            "usage": {"prompt_tokens": 8, "completion_tokens": 9},
+                        },
+                    )
+                )
+            ],
+        ]
+    )
+    assert get_token_usage_for_bedrock(bedrock_multi) == TokenUsage(
+        input_tokens=12,
+        output_tokens=15,
+        model="us.meta.llama3-1-70b-instruct-v1:0",
+    )
