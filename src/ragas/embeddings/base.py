@@ -5,12 +5,11 @@ import inspect
 import typing as t
 import warnings
 from abc import ABC, abstractmethod
-from dataclasses import field
+from dataclasses import dataclass, field
 
 import numpy as np
 from langchain_core.embeddings import Embeddings
 from langchain_openai.embeddings import OpenAIEmbeddings
-from pydantic.dataclasses import dataclass
 from pydantic_core import CoreSchema, core_schema
 
 from ragas._analytics import EmbeddingUsageEvent, track
@@ -504,6 +503,20 @@ class HuggingfaceEmbeddings(BaseRagasEmbeddings):
 
         assert isinstance(embeddings, Tensor)
         return embeddings.tolist()
+
+    async def aembed_query(self, text: str) -> t.List[float]:
+        """
+        Asynchronously embed a single query text.
+        """
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, self.embed_query, text)
+
+    async def aembed_documents(self, texts: t.List[str]) -> t.List[t.List[float]]:
+        """
+        Asynchronously embed multiple documents.
+        """
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, self.embed_documents, texts)
 
     def predict(self, texts: t.List[t.List[str]]) -> t.List[t.List[float]]:
         """
