@@ -26,6 +26,29 @@ def test_make_hashable():
     assert len(result) == len(data)
 
 
+def test_make_hashable_preserves_numeric_set_order():
+    assert _make_hashable({10, 2, 1}) == (1, 2, 10)
+
+
+def test_make_hashable_mixed_set():
+    assert _make_hashable({1, "a"}) == (1, "a")
+    assert _make_hashable({(1, "a"), (1, 2)}) == ((1, "a"), (1, 2))
+
+
+def test_cache_hit_for_nested_mixed_set(cache_backend):
+    calls = 0
+
+    @cacher(cache_backend=cache_backend)
+    def evaluate(options):
+        nonlocal calls
+        calls += 1
+        return calls
+
+    assert evaluate({"labels": {None, "a", 1}}) == 1
+    assert evaluate({"labels": {1, "a", None}}) == 1
+    assert evaluate({"labels": {None, "a", 2}}) == 2
+
+
 def test_generate_cache_key():
     """Test that cache keys change when arguments or kwargs differ."""
 

@@ -138,7 +138,13 @@ def _make_hashable(o):
     elif isinstance(o, dict):
         return tuple(sorted((k, _make_hashable(v)) for k, v in o.items()))
     elif isinstance(o, set):
-        return tuple(sorted(_make_hashable(e) for e in o))
+        items = [_make_hashable(e) for e in o]
+        try:
+            return tuple(sorted(items))
+        except TypeError:
+            # Keep existing cache keys for sortable sets. Mixed values (even
+            # inside tuples) may have no natural ordering in Python.
+            return tuple(sorted(items, key=lambda x: (type(x).__qualname__, repr(x))))
     elif isinstance(o, BaseModel):
         return _make_hashable(o.model_dump())
     else:
