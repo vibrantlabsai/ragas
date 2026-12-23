@@ -297,3 +297,31 @@ def test_analytics_batcher_flush(monkeypatch, evaluation_events, expected_num_ro
     assert flush_mock_call_count[0] == math.ceil(
         sum(expected_num_rows_set) / BATCH_SIZE
     )
+
+
+def test_safe_model_attr_and_langchain_embeddings_wrapper(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import ragas.embeddings.base as emb_base
+    from ragas._analytics import EmbeddingUsageEvent, _safe_model_attr
+    from ragas.embeddings.base import LangchainEmbeddingsWrapper
+
+    class _CustomModel:
+        def __str__(self):
+            return "CustomModel(dims=384)"
+
+    assert _safe_model_attr(None) is None
+    assert _safe_model_attr("text-embedding-3-small") == "text-embedding-3-small"
+    assert _safe_model_attr(_CustomModel()) == "CustomModel(dims=384)"
+
+    fake_langchain_emb = MagicMock()
+    fake_langchain_emb.model = _CustomModel()
+    fake_langchain_emb.embed_query.return_value = [0.1, 0.2]
+
+    events = []
+    monkeypatch.setattr(emb_base, "track", events.append)
+    wrapper = LangchainEmbeddingsWrapper(fake_langchain_emb)
+    assert wrapper.embed_query("hello") == [0.1, 0.2]
+    assert len(events) == 1
+    assert isinstance(events[0], EmbeddingUsageEvent)
+    assert events[0].model == "CustomModel(dims=384)"
