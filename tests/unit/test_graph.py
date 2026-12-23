@@ -447,3 +447,11 @@ def test_get_property_with_mixed_case_keys():
     assert node.get_property("Summary") == "a summary"
     assert node.get_property("summary") == "a summary"
     assert rel.get_property("cosine_similarity") == 0.9
+
+
+def test_add_property_rejects_mixed_case_duplicate():
+    node = Node(properties={"Summary": "s"})
+
+    with pytest.raises(ValueError, match="Property summary already exists"):
+        node.add_property("summary", "x")
+    assert node.properties == {"Summary": "s"}

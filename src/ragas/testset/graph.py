@@ -77,7 +77,7 @@ class Node(BaseModel):
         ValueError
             If the property already exists.
         """
-        if key.lower() in self.properties:
+        if any(name.lower() == key.lower() for name in self.properties):
             raise ValueError(f"Property {key} already exists")
         self.properties[key.lower()] = value
 
