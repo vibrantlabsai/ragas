@@ -42,10 +42,14 @@ class ToolCallF1(MultiTurnMetric):
     async def _multi_turn_ascore(
         self, sample: MultiTurnSample, callbacks: t.Optional[Callbacks] = None
     ) -> float:
+        # Match collections API: only an explicit [] is a correct abstention.
+        # None (omitted) is missing data, not "no tool call expected".
+        if not isinstance(sample.reference_tool_calls, list):
+            raise ValueError("reference_tool_calls must be a list")
+
         expected: set[tuple[str, frozenset]] = set()
-        if sample.reference_tool_calls:
-            for call in sample.reference_tool_calls:
-                expected.add((call.name, _make_hashable(call.args)))
+        for call in sample.reference_tool_calls:
+            expected.add((call.name, _make_hashable(call.args)))
 
         actual: set[tuple[str, frozenset]] = set()
         for msg in sample.user_input:

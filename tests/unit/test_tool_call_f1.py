@@ -71,6 +71,15 @@ async def test_tool_call_f1_both_empty():
 
 
 @pytest.mark.asyncio
+async def test_tool_call_f1_none_reference_rejected():
+    # None (omitted) is missing data, not a correct abstention.
+    # Only an explicit [] counts, matching the collections API.
+    sample = make_sample(None, [])
+    with pytest.raises(ValueError, match="reference_tool_calls must be a list"):
+        await metric._multi_turn_ascore(sample)
+
+
+@pytest.mark.asyncio
 async def test_tool_call_f1_predicted_but_none_expected():
     # A call when none is expected is still wrong -> F1=0.0
     predicted = [ToolCall(name="WeatherForecast", args={"location": "Paris"})]
