@@ -74,6 +74,10 @@ class BackendRegistry:
                 )
                 continue
 
+            if alias in self._backends:
+                logger.warning(f"Alias '{alias}' is a primary backend name, skipping")
+                continue
+
             if alias in self._aliases and not overwrite:
                 logger.warning(f"Alias '{alias}' already exists, skipping")
                 continue
@@ -204,6 +208,8 @@ class BackendRegistry:
         self._validate_name(name)
         self._validate_backend_class(backend_class)
 
+        # Explicit primary registrations take precedence over existing aliases.
+        self._aliases.pop(name, None)
         self._backends[name] = backend_class
         logger.debug(f"Registered backend: {name} -> {backend_class}")
 
