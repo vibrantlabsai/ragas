@@ -73,3 +73,25 @@ def test_random_num_generator(
                 )
             )
         )
+
+
+def test_add_retry_respects_log_tenacity_flag():
+    from ragas.run_config import add_async_retry, add_retry
+
+    def fn():
+        return 1
+
+    async def afn():
+        return 1
+
+    disabled = RunConfig(log_tenacity=False)
+    sync_disabled = add_retry(fn, disabled)
+    async_disabled = add_async_retry(afn, disabled)
+    assert sync_disabled.retry.after.__name__ == "after_nothing"
+    assert async_disabled.retry.after.__name__ == "after_nothing"
+
+    enabled = RunConfig(log_tenacity=True)
+    sync_enabled = add_retry(fn, enabled)
+    async_enabled = add_async_retry(afn, enabled)
+    assert sync_enabled.retry.after.__name__ != "after_nothing"
+    assert async_enabled.retry.after.__name__ != "after_nothing"
