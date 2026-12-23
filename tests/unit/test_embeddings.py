@@ -76,3 +76,37 @@ def test_backward_compatibility_alias():
     # They should be the same class
     assert RagasBaseEmbedding is BaseRagasEmbedding
     print("Backward compatibility confirmed: RagasBaseEmbedding is BaseRagasEmbedding")
+
+
+def test_openai_embeddings_async_client_sync_calls_track_once(monkeypatch):
+    from types import SimpleNamespace
+
+    import ragas.embeddings.openai_provider as openai_prov
+    from ragas.embeddings.openai_provider import OpenAIEmbeddings
+
+    async def fake_create(input, model, **kwargs):
+        data = (
+            [SimpleNamespace(embedding=[0.1, 0.2]) for _ in input]
+            if isinstance(input, list)
+            else [SimpleNamespace(embedding=[0.1, 0.2])]
+        )
+        return SimpleNamespace(data=data)
+
+    client = SimpleNamespace(
+        embeddings=SimpleNamespace(create=fake_create)
+    )
+    emb = OpenAIEmbeddings(client=client, model="text-embedding-3-small")
+    assert emb.is_async is True
+
+    events = []
+    monkeypatch.setattr(openai_prov, "track", events.append)
+
+    assert emb.embed_text("hi") == [0.1, 0.2]
+    assert len(events) == 1
+    assert events[0].is_async is True
+
+    events.clear()
+    assert emb.embed_texts(["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
+    assert len(events) == 1
+    assert events[0].is_async is True
+    assert events[0].num_requests == 2
