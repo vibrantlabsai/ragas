@@ -58,6 +58,9 @@ def calculate_f1_score(
     Returns:
         F1 score (0.0 to 1.0)
     """
+    # Both empty: correct abstention, perfect match (matches ToolCallAccuracy)
+    if true_positives == 0 and false_positives == 0 and false_negatives == 0:
+        return 1.0
     precision = (
         true_positives / (true_positives + false_positives)
         if (true_positives + false_positives) > 0

@@ -60,3 +60,29 @@ async def test_tool_call_f1_extra_call():
     sample = make_sample(expected, predicted)
     score = await metric._multi_turn_ascore(sample)
     assert round(score, 2) == 0.67
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_both_empty():
+    # No predictions, no references -> correct abstention, F1=1.0
+    sample = make_sample([], [])
+    score = await metric._multi_turn_ascore(sample)
+    assert score == 1.0
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_none_reference_rejected():
+    # None (omitted) is missing data, not a correct abstention.
+    # Only an explicit [] counts, matching the collections API.
+    sample = make_sample(None, [])
+    with pytest.raises(ValueError, match="reference_tool_calls must be a list"):
+        await metric._multi_turn_ascore(sample)
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_predicted_but_none_expected():
+    # A call when none is expected is still wrong -> F1=0.0
+    predicted = [ToolCall(name="WeatherForecast", args={"location": "Paris"})]
+    sample = make_sample([], predicted)
+    score = await metric._multi_turn_ascore(sample)
+    assert score == 0.0

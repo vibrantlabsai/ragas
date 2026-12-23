@@ -349,6 +349,8 @@ $$
 \text{F1} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
 $$
 
+If no tool calls are expected and none are made, this is a correct abstention and `ToolCallF1` returns 1.0; making a call when none is expected still returns 0.0.
+
 ### How is it different from Topic Adherence?
 
 While both `ToolCallF1` and `TopicAdherenceScore` uses precision, recall, and F1-score, they evaluate different aspects:
