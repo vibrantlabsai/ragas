@@ -1,6 +1,6 @@
 import typing as t
 
-from ragas._analytics import EmbeddingUsageEvent, track
+from ragas._analytics import EmbeddingUsageEvent, _safe_model_attr, track
 from ragas.cache import CacheInterface
 
 from .base import BaseRagasEmbedding
@@ -46,7 +46,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
         track(
             EmbeddingUsageEvent(
                 provider="openai",
-                model=self.model,
+                model=_safe_model_attr(self.model),
                 embedding_type="modern",
                 num_requests=1,
                 is_async=self.is_async,
@@ -70,7 +70,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
         track(
             EmbeddingUsageEvent(
                 provider="openai",
-                model=self.model,
+                model=_safe_model_attr(self.model),
                 embedding_type="modern",
                 num_requests=1,
                 is_async=True,
@@ -97,7 +97,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
         track(
             EmbeddingUsageEvent(
                 provider="openai",
-                model=self.model,
+                model=_safe_model_attr(self.model),
                 embedding_type="modern",
                 num_requests=len(texts),
                 is_async=self.is_async,
@@ -127,7 +127,7 @@ class OpenAIEmbeddings(BaseRagasEmbedding):
         track(
             EmbeddingUsageEvent(
                 provider="openai",
-                model=self.model,
+                model=_safe_model_attr(self.model),
                 embedding_type="modern",
                 num_requests=len(texts),
                 is_async=True,

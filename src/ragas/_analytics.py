@@ -255,6 +255,13 @@ class EmbeddingUsageEvent(BaseEvent):
     event_type: str = "embedding_usage"
 
 
+def _safe_model_attr(model_obj: t.Any) -> t.Optional[str]:
+    """Coerce an optional model attribute to str without failing Pydantic validation."""
+    if model_obj is None or isinstance(model_obj, str):
+        return model_obj
+    return str(model_obj)
+
+
 class PromptUsageEvent(BaseEvent):
     prompt_type: str  # "pydantic", "few_shot", "simple", "dynamic"
     has_examples: bool = False  # Whether prompt has few-shot examples
