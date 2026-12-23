@@ -68,3 +68,12 @@ async def test_tool_call_f1_both_empty():
     sample = make_sample([], [])
     score = await metric._multi_turn_ascore(sample)
     assert score == 1.0
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_predicted_but_none_expected():
+    # A call when none is expected is still wrong -> F1=0.0
+    predicted = [ToolCall(name="WeatherForecast", args={"location": "Paris"})]
+    sample = make_sample([], predicted)
+    score = await metric._multi_turn_ascore(sample)
+    assert score == 0.0
