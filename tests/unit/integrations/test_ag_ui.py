@@ -543,6 +543,72 @@ def test_tool_call_chunk():
     assert messages[0].tool_calls[0].args == {"query": "test"}
 
 
+@pytest.mark.parametrize(
+    "continuation",
+    [{}, {"tool_call_id": "t1"}, {"tool_call_id": "t1", "tool_call_name": "search"}],
+)
+def test_tool_call_chunk_joins_arguments_before_result(continuation, caplog):
+    from ragas.integrations.ag_ui import convert_to_ragas_messages
+
+    messages = convert_to_ragas_messages(
+        [
+            TextMessageStartEvent(message_id="m", role="assistant"),
+            TextMessageEndEvent(message_id="m"),
+            ToolCallChunkEvent(tool_call_id="t1", tool_call_name="search"),
+            ToolCallChunkEvent(delta='{"query": "San ', **continuation),
+            MockEvent("RAW"),
+            ToolCallChunkEvent(delta='Francisco"}', **continuation),
+            ToolCallResultEvent(tool_call_id="t1", message_id="r", content="ok"),
+        ]
+    )
+
+    assert len(messages) == 2
+    assert isinstance(messages[1], ToolMessage)
+    calls = messages[0].tool_calls
+    assert len(calls) == 1
+    assert calls[0].name == "search"
+    assert calls[0].args == {"query": "San Francisco"}
+    assert "Failed to parse tool call arguments" not in caplog.text
+
+
+def test_tool_call_chunks_preserve_call_order_and_raw_fallback():
+    from ragas.integrations.ag_ui import convert_to_ragas_messages
+
+    messages = convert_to_ragas_messages(
+        [
+            ToolCallChunkEvent(tool_call_id="a", tool_call_name="first", delta='{"x":'),
+            ToolCallChunkEvent(delta="1}"),
+            ToolCallChunkEvent(tool_call_id="b", tool_call_name="second", delta="bad"),
+            ToolCallChunkEvent(delta=" json"),
+            TextMessageStartEvent(message_id="m", role="assistant"),
+            TextMessageEndEvent(message_id="m"),
+        ]
+    )
+
+    assert [(c.name, c.args) for c in messages[0].tool_calls] == [
+        ("first", {"x": 1}),
+        ("second", {"raw_args": "bad json"}),
+    ]
+
+
+def test_tool_call_chunk_does_not_continue_past_step_or_clear():
+    from ragas.integrations.ag_ui import AGUIEventCollector
+
+    collector = AGUIEventCollector()
+    collector.process_event(ToolCallChunkEvent(tool_call_id="a", tool_call_name="old"))
+    collector.clear()
+    collector.process_event(
+        ToolCallChunkEvent(tool_call_id="b", tool_call_name="current", delta="{}")
+    )
+    collector.process_event(StepFinishedEvent(step_name="lookup"))
+    collector.process_event(ToolCallChunkEvent(delta="orphan"))
+    collector.process_event(TextMessageStartEvent(message_id="m", role="assistant"))
+    collector.process_event(TextMessageEndEvent(message_id="m"))
+
+    calls = collector.get_messages()[0].tool_calls
+    assert [(c.name, c.args) for c in calls] == [("current", {})]
+
+
 def test_tool_call_chunk_with_dict_delta():
     """
     Test that _handle_tool_call_chunk can handle delta as dict.

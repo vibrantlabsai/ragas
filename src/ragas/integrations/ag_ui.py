@@ -176,8 +176,8 @@ class AGUIEventCollector:
     AG-UI uses an event-based streaming protocol where messages are delivered
     incrementally through Start->Content->End event sequences (triads). This
     collector accumulates these events and reconstructs complete Ragas messages.
-    It also supports convenience chunk events (TextMessageChunk, ToolCallChunk)
-    for complete messages delivered in a single event.
+    It also supports convenience chunk events (TextMessageChunk, ToolCallChunk),
+    including tool arguments split across multiple chunks.
 
     Attributes
     ----------
@@ -209,6 +209,7 @@ class AGUIEventCollector:
         # State tracking for streaming message reconstruction
         self._active_text_messages: Dict[str, Dict[str, Any]] = {}
         self._active_tool_calls: Dict[str, Dict[str, Any]] = {}
+        self._tool_chunk_id: Optional[str] = None
         self._completed_tool_calls: Dict[str, ToolCall] = {}
 
         # Context tracking for metadata
@@ -267,6 +268,18 @@ class AGUIEventCollector:
         """
         # Use cached AG-UI imports
         EventType = self._EventType
+
+        # These events leave a chunk stream open. Use wire names since older
+        # ag-ui-protocol versions do not define all of the enum members.
+        if self._tool_chunk_id is not None and event.type not in (
+            EventType.TOOL_CALL_CHUNK,
+            "RAW",
+            "ACTIVITY_SNAPSHOT",
+            "ACTIVITY_DELTA",
+            "REASONING_ENCRYPTED_VALUE",
+            "SUBAGENT_STARTED",
+        ):
+            self._finish_tool_chunk()
 
         event_type = event.type
 
@@ -552,49 +565,53 @@ class AGUIEventCollector:
         else:
             logger.warning(f"Unexpected message role in chunk event: {role}")
 
+    def _finish_tool_chunk(self) -> None:
+        """Close the shorthand call through the normal argument parser."""
+        if self._tool_chunk_id is not None:
+            self._handle_tool_call_end(
+                self._ToolCallEndEvent(tool_call_id=self._tool_chunk_id)
+            )
+            self._tool_chunk_id = None
+
     def _handle_tool_call_chunk(self, event: Any) -> None:
-        """
-        Process a ToolCallChunkEvent - a convenience event combining tool call specification.
+        """Accumulate argument fragments until a new call or stream boundary."""
+        call_id = getattr(event, "tool_call_id", None)
+        name = getattr(event, "tool_call_name", None)
+        delta = getattr(event, "delta", None)
 
-        This handler processes complete tool calls available at once, bypassing the
-        Start-Args-End streaming sequence.
-        """
-        # Extract tool call data from chunk event
-        tool_call_id = getattr(event, "tool_call_id", None)
-        tool_call_name = getattr(event, "tool_call_name", None)
-        args_delta = getattr(event, "delta", None)
+        if call_id is not None and call_id != self._tool_chunk_id:
+            self._finish_tool_chunk()
 
-        if not tool_call_name:
-            logger.warning("Received ToolCallChunk without tool_call_name")
+        standalone = self._tool_chunk_id is None and not call_id
+        if self._tool_chunk_id is None:
+            if not name:
+                logger.warning("Received ToolCallChunk without tool_call_name")
+                return
+
+            # Retain support for standalone calls from non-standard producers.
+            new_id: str = call_id or f"chunk_{len(self._completed_tool_calls)}"
+            if delta is not None and not isinstance(delta, str):
+                args = delta if isinstance(delta, dict) else {"raw_args": str(delta)}
+                self._completed_tool_calls[new_id] = ToolCall(name=name, args=args)
+                return
+
+            self._handle_tool_call_start(
+                self._ToolCallStartEvent(
+                    tool_call_id=new_id,
+                    tool_call_name=name,
+                    parent_message_id=getattr(event, "parent_message_id", None),
+                )
+            )
+            self._tool_chunk_id = new_id
+
+        call = self._active_tool_calls[self._tool_chunk_id]
+        if name and name != call["tool_call_name"]:
+            logger.warning("Conflicting tool_call_name on ToolCallChunk continuation")
             return
-
-        # Parse tool arguments from delta if provided
-        args = {}
-        if args_delta:
-            if isinstance(args_delta, str):
-                try:
-                    args = json.loads(args_delta)
-                except json.JSONDecodeError:
-                    logger.error(
-                        f"Failed to parse tool call arguments for {tool_call_name}: {args_delta}"
-                    )
-                    args = {"raw_args": args_delta}
-            elif isinstance(args_delta, dict):
-                args = args_delta
-            else:
-                args = {"raw_args": str(args_delta)}
-
-        # Store completed tool call for association with next AI message
-        if tool_call_id:
-            self._completed_tool_calls[tool_call_id] = ToolCall(
-                name=tool_call_name, args=args
-            )
-        else:
-            # If no ID provided, generate one
-            temp_id = f"chunk_{len(self._completed_tool_calls)}"
-            self._completed_tool_calls[temp_id] = ToolCall(
-                name=tool_call_name, args=args
-            )
+        if isinstance(delta, str):
+            call["args_chunks"].append(delta)
+        if standalone:
+            self._finish_tool_chunk()
 
     def _handle_messages_snapshot(self, event: Any) -> None:
         """
@@ -682,6 +699,7 @@ class AGUIEventCollector:
         self.messages.clear()
         self._active_text_messages.clear()
         self._active_tool_calls.clear()
+        self._tool_chunk_id = None
         self._completed_tool_calls.clear()
         self._current_run_id = None
         self._current_thread_id = None
