@@ -126,10 +126,9 @@ def extract_kb_trace(traces):
                     ):
                         group["response"] = final_text
                         completed_groups.append(group)
-                # Remove completed groups from the in-progress list and add to the final results.
-                groups_in_progress = [
-                    g for g in groups_in_progress if g not in completed_groups
-                ]
+                # A final response ends the turn. An unfinished lookup must
+                # not consume documents retrieved for the next question.
+                groups_in_progress.clear()
                 results.extend(completed_groups)
 
     return results
