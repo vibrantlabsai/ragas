@@ -102,6 +102,17 @@ class TestQuotedSpansUtilities:
         assert matched == 0
         assert total == 0
 
+    @pytest.mark.parametrize("casefold", [True, False])
+    def test_count_matched_spans_does_not_match_across_passages(self, casefold):
+        """A quote split across two adjacent passages should not match."""
+        spans = ["ships on Friday"]
+        parts = ["The blue crate ships", "on Friday the office closes."]
+        assert count_matched_spans(spans, parts, casefold=casefold) == (0, 1)
+        assert count_matched_spans(spans, parts[::-1], casefold=casefold) == (0, 1)
+        assert count_matched_spans(
+            spans, ["The blue crate ships on Friday."], casefold=casefold
+        ) == (1, 1)
+
 
 class TestQuotedSpansAlignmentCollections:
     """Test cases for QuotedSpansAlignment metric from collections."""
@@ -293,3 +304,22 @@ class TestQuotedSpansAlignmentCollections:
 
         result = await metric.ascore(response=response, retrieved_contexts=sources)
         assert result.value == 1.0
+
+    @pytest.mark.asyncio
+    async def test_quote_split_across_passages_does_not_match(self):
+        """Quotes spanning a boundary between separate passages must not match (#3162)."""
+        metric = QuotedSpansAlignment()
+        answer = 'The note says "ships on Friday".'
+        parts = ["The blue crate ships", "on Friday the office closes."]
+
+        forward = await metric.ascore(response=answer, retrieved_contexts=parts)
+        reversed_res = await metric.ascore(
+            response=answer, retrieved_contexts=parts[::-1]
+        )
+        single = await metric.ascore(
+            response=answer, retrieved_contexts=["The blue crate ships on Friday."]
+        )
+
+        assert forward.value == 0.0
+        assert reversed_res.value == 0.0
+        assert single.value == 1.0
