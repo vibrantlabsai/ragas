@@ -54,13 +54,12 @@ def count_matched_spans(
     if not spans:
         return 0, 0
 
-    joined_sources = " ".join(sources)
-    normalized_sources = normalize_text(joined_sources) if casefold else joined_sources
+    normalized_sources = [normalize_text(src) if casefold else src for src in sources]
 
     matched = 0
     for span in spans:
         span_norm = normalize_text(span) if casefold else span
-        if span_norm and span_norm in normalized_sources:
+        if span_norm and any(span_norm in src for src in normalized_sources):
             matched += 1
 
     return matched, len(spans)

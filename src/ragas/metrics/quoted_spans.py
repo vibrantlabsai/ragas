@@ -102,18 +102,13 @@ def quoted_spans_alignment(
         spans = _extract_quoted_spans(answer, min_len=min_len)
         if not spans:
             continue
-        # join all sources for this answer into one string
-        joined_sources = " ".join(src_list)
-        if casefold:
-            normalized_sources = _normalize(joined_sources)
-        else:
-            normalized_sources = joined_sources
+        normalized_sources = [_normalize(src) if casefold else src for src in src_list]
 
         for span in spans:
             total += 1
             span_norm = _normalize(span) if casefold else span
-            # check if the normalized span appears in the normalized sources
-            if span_norm and span_norm in normalized_sources:
+            # check if the normalized span appears verbatim in any single source passage
+            if span_norm and any(span_norm in src for src in normalized_sources):
                 matched += 1
 
     score = (matched / total) if total else 0.0

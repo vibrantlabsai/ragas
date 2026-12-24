@@ -48,3 +48,20 @@ def test_no_quotes_returns_zero_with_zero_denominator():
     result = quoted_spans_alignment(answers, sources)
     assert result["citation_alignment_quoted_spans"] == 0.0
     assert result["total"] == 0.0
+
+
+def test_quote_split_across_passages_does_not_match():
+    """A quoted span split across two passages must not match in either order."""
+    answers = ['The note says "ships on Friday".']
+    parts = ["The blue crate ships", "on Friday the office closes."]
+
+    for casefold in (True, False):
+        forward = quoted_spans_alignment(answers, [parts], casefold=casefold)
+        reversed_res = quoted_spans_alignment(answers, [parts[::-1]], casefold=casefold)
+        single = quoted_spans_alignment(
+            answers, [["The blue crate ships on Friday."]], casefold=casefold
+        )
+        assert forward["citation_alignment_quoted_spans"] == 0.0
+        assert forward["matched"] == 0.0
+        assert reversed_res["citation_alignment_quoted_spans"] == 0.0
+        assert single["citation_alignment_quoted_spans"] == 1.0
