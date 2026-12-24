@@ -431,3 +431,13 @@ async def test_apply_transforms_summary_cosine_similarity_builder(simple_kg):
         and str(r.target.id) == "437c8c08-cef6-4ebf-a35f-93d6168b61a4"
         for r in kg.relationships
     )
+
+
+@pytest.mark.asyncio
+async def test_cosine_similarity_builder_zero_norm_embeddings():
+    builder = CosineSimilarityBuilder(threshold=0.5)
+    zero_nodes = [
+        Node(type=NodeType.DOCUMENT, properties={"embedding": [0.0, 0.0]}),
+        Node(type=NodeType.DOCUMENT, properties={"embedding": [1.0, 0.0]}),
+    ]
+    assert await builder.transform(KnowledgeGraph(nodes=zero_nodes)) == []

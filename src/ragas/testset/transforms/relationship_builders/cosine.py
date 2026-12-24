@@ -16,8 +16,10 @@ class CosineSimilarityBuilder(RelationshipBuilder):
 
     def _block_cosine_similarity(self, i: np.ndarray, j: np.ndarray):
         """Calculate cosine similarity matrix between two sets of embeddings."""
-        i_norm = i / np.linalg.norm(i, axis=1, keepdims=True)
-        j_norm = j / np.linalg.norm(j, axis=1, keepdims=True)
+        i_norms = np.linalg.norm(i, axis=1, keepdims=True)
+        j_norms = np.linalg.norm(j, axis=1, keepdims=True)
+        i_norm = np.divide(i, i_norms, out=np.zeros_like(i, dtype=float), where=i_norms != 0)
+        j_norm = np.divide(j, j_norms, out=np.zeros_like(j, dtype=float), where=j_norms != 0)
         return np.dot(i_norm, j_norm.T)
 
     def _find_similar_embedding_pairs(
