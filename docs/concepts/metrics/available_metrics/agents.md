@@ -409,9 +409,12 @@ Tool Call F1: 1.0
 
 ### Example: Extra Tool Called
 
-When the agent makes an extra tool call not in the reference:
+Here the agent makes both expected calls and one extra call. Run this example in a notebook or an async context.
 
 ```python
+from ragas.messages import AIMessage, HumanMessage, ToolCall
+from ragas.metrics.collections import ToolCallF1
+
 user_input = [
     HumanMessage(content="What's the weather like in Paris today?"),
     AIMessage(
@@ -433,7 +436,7 @@ reference_tool_calls = [
     ToolCall(name="uv_index_lookup", args={"location": "Paris"}),
 ]
 
-result = await metric.ascore(
+result = await ToolCallF1().ascore(
     user_input=user_input,
     reference_tool_calls=reference_tool_calls,
 )
@@ -442,14 +445,14 @@ print(f"F1 Score: {result.value}")
 
 Output:
 ```
-F1 Score: 0.67
+F1 Score: 0.8
 ```
 
 In this case:
 - TP = 2 (weather_check, uv_index_lookup)
 - FP = 1 (air_quality)
 - FN = 0
-- Precision = 2/3 = 0.67, Recall = 2/2 = 1.0, F1 = 0.67
+- Precision = 2/3, Recall = 2/2 = 1, F1 = 2 × 2 / (2 × 2 + 1 + 0) = 0.8
 
 ### Scoring Examples
 
@@ -578,6 +581,10 @@ Output
 ```
 Agent Goal Accuracy: 1.0
 ```
+
+The judge infers the outcome from the messages in `user_input`. Here it sees the booking confirmation from the tool. It has no independent access to the reservation system.
+
+If you need to verify that the booking exists, look it up separately and compare the restaurant and time with the reference. Treat an unavailable lookup as unknown. Alongside Agent Goal Accuracy, report how many bookings you could check and what fraction of those matched the reference.
 
 ### Without Reference
 
