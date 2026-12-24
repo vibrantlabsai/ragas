@@ -76,3 +76,12 @@ async def test_tool_call_f1_no_call_expected_one_made():
     sample = make_sample([], predicted)
     score = await metric._multi_turn_ascore(sample)
     assert score == 0.0
+
+
+@pytest.mark.asyncio
+async def test_tool_call_f1_missing_reference_raises():
+    # Without reference_tool_calls nothing says a call was not expected, so the
+    # sample must not be scored as a correct abstention.
+    sample = make_sample(None, None)
+    with pytest.raises(ValueError, match="reference_tool_calls"):
+        await metric._multi_turn_ascore(sample)

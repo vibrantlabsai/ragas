@@ -349,7 +349,7 @@ $$
 \text{F1} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}
 $$
 
-When no tool call is expected and none is made, the score is 1.0, as in `ToolCallAccuracy`. A tool call made when none is expected scores 0.0.
+When no tool call is expected and none is made, the score is 1.0, as in `ToolCallAccuracy`. A tool call made when none is expected scores 0.0. Only an explicit `reference_tool_calls=[]` means no call is expected: a sample without `reference_tool_calls` raises a `ValueError` rather than being scored.
 
 ### How is it different from Topic Adherence?
 

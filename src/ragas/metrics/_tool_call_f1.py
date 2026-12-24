@@ -42,10 +42,16 @@ class ToolCallF1(MultiTurnMetric):
     async def _multi_turn_ascore(
         self, sample: MultiTurnSample, callbacks: t.Optional[Callbacks] = None
     ) -> float:
+        # A missing reference is not an empty one: only an explicit [] says that
+        # no tool call is expected, so a sample without the field is rejected
+        # (as in the collections metric) instead of scoring 1.0 by default.
+        if sample.reference_tool_calls is None:
+            raise ValueError(
+                "reference_tool_calls is not set; use [] if no tool call is expected"
+            )
         expected: set[tuple[str, frozenset]] = set()
-        if sample.reference_tool_calls:
-            for call in sample.reference_tool_calls:
-                expected.add((call.name, _make_hashable(call.args)))
+        for call in sample.reference_tool_calls:
+            expected.add((call.name, _make_hashable(call.args)))
 
         actual: set[tuple[str, frozenset]] = set()
         for msg in sample.user_input:
