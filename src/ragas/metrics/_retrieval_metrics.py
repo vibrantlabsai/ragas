@@ -4,6 +4,11 @@ These metrics evaluate retrieval quality without an LLM judge.  They compare
 the ranked list of retrieved document IDs against a set of relevant document
 IDs and return a scalar score in [0, 1].
 
+Repeated IDs in the retrieved list are dropped, keeping the first
+(highest-ranked) occurrence, before ranks and the cutoff ``k`` are applied.
+So ``k`` counts the first ``k`` distinct IDs, and every metric here ranks the
+same deduplicated list.
+
 Usage::
 
     from ragas.metrics import NDCGScore, MRRScore, PrecisionAtK, RecallAtK
@@ -25,6 +30,7 @@ References:
     Järvelin & Kekäläinen, "Cumulated gain-based evaluation of IR techniques",
     ACM TOIS, 2002.  https://dl.acm.org/doi/10.1145/582415.582418
 """
+
 from __future__ import annotations
 
 import math
@@ -64,8 +70,8 @@ def _ndcg(retrieved: list, relevant: set, k: int | None = None) -> float:
 
 
 def _reciprocal_rank(retrieved: list, relevant: set) -> float:
-    """Reciprocal rank of the first relevant document."""
-    for rank, doc_id in enumerate(retrieved, start=1):
+    """Reciprocal rank of the first relevant document among distinct IDs."""
+    for rank, doc_id in enumerate(_dedupe(retrieved), start=1):
         if doc_id in relevant:
             return 1.0 / rank
     return 0.0
@@ -113,8 +119,8 @@ class NDCGScore(SingleTurnMetric):
     Parameters
     ----------
     k : int, optional
-        Cutoff rank.  Only the top-k retrieved documents are considered.
-        ``None`` evaluates over the full ranked list.
+        Cutoff rank.  Only the top-k distinct retrieved documents are
+        considered.  ``None`` evaluates over the full ranked list.
 
     Required sample fields
     ----------------------
@@ -149,8 +155,8 @@ class NDCGScore(SingleTurnMetric):
 class MRRScore(SingleTurnMetric):
     """Mean Reciprocal Rank (MRR).
 
-    Returns 1/rank of the first relevant document in the ranked list.
-    0.0 if no relevant document is retrieved.
+    Returns 1/rank of the first relevant document in the ranked list, with
+    repeated IDs dropped first.  0.0 if no relevant document is retrieved.
 
     Required sample fields
     ----------------------
@@ -185,7 +191,7 @@ class PrecisionAtK(SingleTurnMetric):
     Parameters
     ----------
     k : int
-        Rank cutoff (required).
+        Rank cutoff: the first ``k`` distinct retrieved IDs (required).
 
     Required sample fields
     ----------------------
@@ -221,7 +227,7 @@ class RecallAtK(SingleTurnMetric):
     Parameters
     ----------
     k : int
-        Rank cutoff (required).
+        Rank cutoff: the first ``k`` distinct retrieved IDs (required).
 
     Required sample fields
     ----------------------

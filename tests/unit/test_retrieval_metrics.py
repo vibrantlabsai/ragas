@@ -69,6 +69,15 @@ def test_reciprocal_rank():
     assert _reciprocal_rank(["x"], {"a"}) == 0.0
 
 
+def test_k_counts_distinct_ids():
+    # The repeated "x" takes one slot, so "a" is the second distinct ID.
+    retrieved, relevant = ["x", "x", "a"], {"a"}
+    assert _recall_at_k(retrieved, relevant, k=2) == pytest.approx(1.0)
+    assert _precision_at_k(retrieved, relevant, k=2) == pytest.approx(0.5)
+    assert _ndcg(retrieved, relevant, k=2) == pytest.approx(1 / math.log2(3))
+    assert _reciprocal_rank(retrieved, relevant) == pytest.approx(0.5)
+
+
 SAMPLE = SingleTurnSample(
     user_input="q",
     retrieved_context_ids=["doc_1", "doc_3", "doc_7", "doc_2", "doc_9"],
