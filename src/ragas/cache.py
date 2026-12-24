@@ -134,11 +134,13 @@ class DiskCacheBackend(CacheInterface):
 
 def _make_hashable(o):
     if isinstance(o, (tuple, list)):
-        return tuple(_make_hashable(e) for e in o)
+        # A mapping becomes a tuple of pairs. Tag sequences so [] and
+        # [["limit", 5]] cannot alias {} and {"limit": 5} after JSON encoding.
+        return ("sequence", tuple(_make_hashable(e) for e in o))
     elif isinstance(o, dict):
         return tuple(sorted((k, _make_hashable(v)) for k, v in o.items()))
     elif isinstance(o, set):
-        return tuple(sorted(_make_hashable(e) for e in o))
+        return ("set", tuple(sorted(_make_hashable(e) for e in o)))
     elif isinstance(o, BaseModel):
         return _make_hashable(o.model_dump())
     else:

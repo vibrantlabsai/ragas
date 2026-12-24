@@ -26,6 +26,25 @@ def test_make_hashable():
     assert len(result) == len(data)
 
 
+@pytest.mark.parametrize(
+    "mapping, sequence", [({}, []), ({"limit": 5}, [["limit", 5]])]
+)
+def test_cached_results_preserve_nested_argument_shape(
+    cache_backend, mapping, sequence
+):
+    calls = []
+
+    @cacher(cache_backend=cache_backend)
+    def evaluate(payload):
+        calls.append(payload)
+        return type(payload["filters"]).__name__
+
+    assert evaluate({"filters": mapping, "table": "orders"}) == "dict"
+    assert evaluate({"table": "orders", "filters": sequence}) == "list"
+    assert evaluate({"table": "orders", "filters": mapping}) == "dict"
+    assert len(calls) == 2
+
+
 def test_generate_cache_key():
     """Test that cache keys change when arguments or kwargs differ."""
 
