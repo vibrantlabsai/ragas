@@ -32,8 +32,8 @@ from ragas.llms import llm_factory
 from ragas.llms.base import (
     BaseRagasLLM,
     InstructorBaseRagasLLM,
-    InstructorLLM,
     LangchainLLMWrapper,
+    collect_served_models,
 )
 from ragas.metrics._answer_correctness import AnswerCorrectness
 from ragas.metrics._aspect_critic import AspectCritic
@@ -61,29 +61,16 @@ if t.TYPE_CHECKING:
 RAGAS_EVALUATION_CHAIN_NAME = "ragas evaluation"
 
 
-def _collect_judge_models(
-    llm: t.Any,
-    metrics: t.Sequence[Metric],
-    served_offsets: t.Optional[t.Dict[int, int]] = None,
-) -> t.List[str]:
-    """Distinct served model IDs observed by the run's LLMs (see #3222).
+def _collect_judge_models(collected: t.Sequence[str]) -> t.List[str]:
+    """Distinct served model IDs collected during this run (see #3222).
 
-    The shared LLM is also assigned onto the metrics that had none, so the
-    same instance is usually reachable both ways — it is counted once. Only
-    `InstructorLLM` records served models; other LLM types contribute nothing.
-    `served_offsets` maps id(llm) to len(served_models) before the run, so an
-    LLM reused across evaluate() calls only reports models from this run.
+    Models are collected per evaluation via a ContextVar, so overlapping
+    aevaluate() calls sharing one LLM each report only their own models.
     """
     models: t.List[str] = []
-    seen: t.Set[int] = set()
-    candidates = [llm] + [getattr(m, "llm", None) for m in metrics]
-    for candidate in candidates:
-        if isinstance(candidate, InstructorLLM) and id(candidate) not in seen:
-            seen.add(id(candidate))
-            offset = (served_offsets or {}).get(id(candidate), 0)
-            for model in candidate.served_models[offset:]:
-                if model not in models:
-                    models.append(model)
+    for model in collected:
+        if model not in models:
+            models.append(model)
     return models
 
 
@@ -230,12 +217,11 @@ async def aevaluate(
         # init all the models
         metric.init(run_config)
 
-    # Snapshot served-model counts so a reused LLM only reports this run's
-    # models, not models accumulated by earlier evaluate() calls.
-    served_offsets: t.Dict[int, int] = {}
-    for candidate in [llm] + [getattr(m, "llm", None) for m in metrics]:
-        if isinstance(candidate, InstructorLLM):
-            served_offsets[id(candidate)] = len(candidate.served_models)
+    # Collect served models for this run only. The ContextVar collector is
+    # inherited by the executor's metric tasks, and overlapping aevaluate()
+    # calls sharing one LLM each carry a separate collector.
+    served_collector_cm = collect_served_models()
+    collected_served_models = served_collector_cm.__enter__()
 
     executor = Executor(
         desc="Evaluating",
@@ -361,11 +347,12 @@ async def aevaluate(
             ),
             ragas_traces=tracer.traces,
             run_id=_run_id,
-            judge_models=_collect_judge_models(llm, metrics, served_offsets),
+            judge_models=_collect_judge_models(collected_served_models),
         )
         if not evaluation_group_cm.ended:
             evaluation_rm.on_chain_end({"scores": result.scores})
     finally:
+        served_collector_cm.__exit__(None, None, None)
         # reset llms and embeddings if changed
         for i in llm_changed:
             t.cast(MetricWithLLM, metrics[i]).llm = None
