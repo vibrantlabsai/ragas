@@ -23,6 +23,7 @@ def _invocation():
     [
         {"knowledgeBaseLookupOutput": {"retrievedReferences": []}},
         {"actionGroupInvocationOutput": {"text": "booking confirmed"}},
+        {},
         {"finalResponse": {}},
     ],
 )
@@ -48,3 +49,31 @@ def test_only_final_reply_after_latest_invocation_is_appended():
         HumanMessage(content="What's on the menu?"),
         AIMessage(content="Soup"),
     ]
+
+
+def test_multi_turn_trace_only_appends_the_final_answer():
+    messages = [
+        {"role": "user", "content": "What's on the menu?"},
+        {"role": "assistant", "content": "Soup"},
+        {"role": "user", "content": "Is it vegetarian?"},
+        {"role": "assistant", "content": ""},
+    ]
+    traces = [
+        _invocation(),
+        _trace(observation={"finalResponse": {"text": "Soup"}}),
+        _trace(modelInvocationInput={"text": json.dumps({"messages": messages})}),
+        _trace(observation={"knowledgeBaseLookupOutput": {"retrievedReferences": []}}),
+        _trace(
+            observation={"actionGroupInvocationOutput": {"text": "vegetable stock"}}
+        ),
+        _trace(),
+    ]
+    history = [
+        HumanMessage(content="What's on the menu?"),
+        AIMessage(content="Soup"),
+        HumanMessage(content="Is it vegetarian?"),
+    ]
+    assert convert_to_ragas_messages(traces) == history
+
+    traces.append(_trace(observation={"finalResponse": {"text": "Yes"}}))
+    assert convert_to_ragas_messages(traces) == [*history, AIMessage(content="Yes")]
