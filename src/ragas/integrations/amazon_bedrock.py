@@ -65,8 +65,10 @@ def convert_to_ragas_messages(traces: t.List):
         traces, "observation"
     )
     if last_observation is not None and last_obs_index > last_model_inv_index:
-        final_text = str(last_observation.get("finalResponse", {}).get("text", ""))
-        result.append(AIMessage(content=final_text))
+        # A trace can end on a tool or knowledge base observation mid-turn.
+        final_response = last_observation.get("finalResponse")
+        if final_response is not None and final_response.get("text") is not None:
+            result.append(AIMessage(content=str(final_response["text"])))
 
     return result
 
