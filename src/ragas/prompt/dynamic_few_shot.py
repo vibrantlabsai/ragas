@@ -71,7 +71,7 @@ class SimpleInMemoryExampleStore(SimpleExampleStore):
         self, data: t.Dict, top_k: int = 5, threshold: float = 0.7
     ) -> t.List[t.Tuple[t.Dict, t.Dict]]:
         """Get examples most similar to the input data."""
-        if not self._examples:
+        if top_k <= 0 or not self._examples:
             return []
 
         if not self.embedding_model or not self._embeddings_list:
