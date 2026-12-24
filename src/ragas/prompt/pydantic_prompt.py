@@ -18,7 +18,7 @@ from ragas._version import __version__
 from ragas.callbacks import ChainType, new_group
 from ragas.exceptions import RagasOutputParserException
 
-from .base import BasePrompt, StringIO
+from .base import BasePrompt
 from .utils import extract_json, get_all_strings, update_strings
 
 if t.TYPE_CHECKING:
@@ -513,13 +513,14 @@ class OutputStringAndPrompt(BaseModel):
     prompt_value: str
 
 
-class FixOutputFormat(PydanticPrompt[OutputStringAndPrompt, StringIO]):
+class FixOutputFormat(PydanticPrompt[OutputStringAndPrompt, OutputModel]):
     instruction = "The output string did not satisfy the constraints given in the prompt. Fix the output string and return it."
     input_model = OutputStringAndPrompt
-    output_model = StringIO
 
-
-fix_output_format_prompt = FixOutputFormat()
+    def __init__(self, output_model: t.Type[OutputModel]):
+        super().__init__()
+        # ask for the schema being fixed, so the corrected output is parsed directly
+        self.output_model = output_model
 
 
 class RagasOutputParser(PydanticOutputParser[OutputModel]):
@@ -542,7 +543,7 @@ class RagasOutputParser(PydanticOutputParser[OutputModel]):
                     inputs={"output_string": output_string},
                     callbacks=callbacks,
                 )
-                fixed_output_string = await fix_output_format_prompt.generate(
+                result = await FixOutputFormat(self.pydantic_object).generate(
                     llm=llm,
                     data=OutputStringAndPrompt(
                         output_string=output_string,
@@ -551,8 +552,7 @@ class RagasOutputParser(PydanticOutputParser[OutputModel]):
                     callbacks=retry_cb,
                     retries_left=retries_left - 1,
                 )
-                retry_rm.on_chain_end({"fixed_output_string": fixed_output_string})
-                result = super().parse(fixed_output_string.text)
+                retry_rm.on_chain_end({"fixed_output_string": result})
             else:
                 raise RagasOutputParserException()
         return result

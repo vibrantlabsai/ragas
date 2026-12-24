@@ -1,4 +1,5 @@
 import copy
+import json
 import typing as t
 
 import numpy as np
@@ -7,8 +8,10 @@ from langchain_core.outputs import Generation, LLMResult
 from langchain_core.prompt_values import StringPromptValue
 from pydantic import BaseModel
 
+from ragas.callbacks import RagasTracer
+from ragas.exceptions import RagasOutputParserException
 from ragas.llms.base import BaseRagasLLM
-from ragas.prompt import StringIO, StringPrompt
+from ragas.prompt import PydanticPrompt, StringIO, StringPrompt
 from ragas.run_config import RunConfig
 
 
@@ -231,6 +234,97 @@ async def test_prompt_parse_retry():
             data=StringIO(text="this prompt will be echoed back as invalid JSON"),
             llm=echo_llm,
         )
+
+
+class ScriptedLLM(BaseRagasLLM):
+    """Returns the given responses in order and records the prompts it was sent."""
+
+    def __init__(self, *responses: str):
+        super().__init__(run_config=RunConfig(max_retries=1))
+        self.responses = list(responses)
+        self.prompts: t.List[str] = []
+
+    def generate_text(self, prompt, *args, **kwargs) -> LLMResult:  # type: ignore
+        self.prompts.append(prompt.to_string())
+        return LLMResult(generations=[[Generation(text=self.responses.pop(0))]])
+
+    async def agenerate_text(self, prompt, *args, **kwargs) -> LLMResult:  # type: ignore
+        return self.generate_text(prompt)
+
+    def is_finished(self, response: LLMResult) -> bool:
+        return True
+
+
+class Claims(BaseModel):
+    claims: t.List[str]
+
+
+class ClaimsPrompt(PydanticPrompt[StringIO, Claims]):
+    instruction = "Break the text into claims."
+    input_model = StringIO
+    output_model = Claims
+
+
+GOOD_CLAIMS = '{"claims": ["the number is 6", "the number is 9"]}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "responses",
+    [
+        pytest.param([GOOD_CLAIMS], id="plain"),
+        pytest.param([f"Here it is: {GOOD_CLAIMS} Done."], id="surrounding_text"),
+        pytest.param(['{"claims": 6}', GOOD_CLAIMS], id="second_fix"),
+    ],
+)
+async def test_fix_output_format_accepts_corrected_output(responses):
+    llm = ScriptedLLM('{"claims": "not a list"}', *responses)
+    tracer = RagasTracer()
+
+    result = await ClaimsPrompt().generate(
+        data=StringIO(text="6 or 9"), llm=llm, callbacks=[tracer]
+    )
+
+    assert result == Claims(claims=["the number is 6", "the number is 9"])
+    assert llm.responses == []
+    assert "not a list" in llm.prompts[1]
+    assert ClaimsPrompt.instruction in llm.prompts[1]
+    fix_runs = [r for r in tracer.traces.values() if r.name == "fix_output_format"]
+    # each fix traces its own chain and the prompt nested in it
+    assert len(fix_runs) == 2 * len(responses)
+    assert all(run.outputs for run in fix_runs)
+    # every fix request asks for the schema of the prompt being fixed
+    schema = json.dumps(Claims.model_json_schema())
+    for prompt in llm.prompts[1:]:
+        assert schema in prompt.split("Now perform the same")[0]
+
+
+@pytest.mark.asyncio
+async def test_fix_output_format_with_text_field():
+    llm = ScriptedLLM('{"txt": "hello"}', '{"text": "hello"}')
+
+    class Prompt(PydanticPrompt[StringIO, StringIO]):
+        instruction = "Return the text."
+        input_model = StringIO
+        output_model = StringIO
+
+    result = await Prompt().generate(data=StringIO(text="hello"), llm=llm)
+
+    assert result == StringIO(text="hello")
+    assert llm.responses == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retries_left", [0, 1, 3])
+async def test_fix_output_format_stops_after_retries(retries_left):
+    llm = ScriptedLLM(*['{"claims": 6}'] * 10)
+
+    with pytest.raises(RagasOutputParserException):
+        await ClaimsPrompt().generate(
+            data=StringIO(text="6 or 9"), llm=llm, retries_left=retries_left
+        )
+
+    assert len(llm.prompts) == 1 + retries_left
 
 
 def cosine_similarity(v1: t.List[float], v2: t.List[float]) -> float:
