@@ -32,6 +32,9 @@ class HeadlineSplitter(Splitter):
             yield from self._fit_part(text[boundary + 1 :])
 
     def adjust_chunks(self, chunks):
+        if self.max_tokens <= 0:
+            raise ValueError("max_tokens must be positive")
+
         adjusted_chunks = []
         current_chunk = ""
 
