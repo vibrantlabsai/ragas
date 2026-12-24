@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import logging
 import threading
 import typing as t
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import instructor
@@ -43,6 +45,27 @@ if t.TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# Per-evaluation collectors for served model IDs. A ContextVar (rather than
+# slicing InstructorLLM.served_models by offset) keeps overlapping
+# aevaluate() calls that share one LLM from reporting each other's models:
+# each evaluation task carries its own collector list in its context, and
+# metric tasks/threads spawned from it inherit that list.
+_served_model_collectors: contextvars.ContextVar[
+    t.Tuple[t.List[str], ...]
+] = contextvars.ContextVar("ragas_served_model_collectors", default=())
+
+
+@contextmanager
+def collect_served_models() -> t.Iterator[t.List[str]]:
+    """Collect served model IDs recorded in this context (see #3222)."""
+    collector: t.List[str] = []
+    token = _served_model_collectors.set(_served_model_collectors.get() + (collector,))
+    try:
+        yield collector
+    finally:
+        _served_model_collectors.reset(token)
+
 
 # TypeVar for Instructor LLM response models
 InstructorTypeVar = t.TypeVar("T", bound=BaseModel)  # type: ignore
@@ -1149,6 +1172,8 @@ class InstructorLLM(InstructorBaseRagasLLM):
         model = getattr(completion, "model", None)
         if isinstance(model, str) and model:
             self.served_models.append(model)
+            for collector in _served_model_collectors.get():
+                collector.append(model)
 
     def _generate_sync(
         self, prompt: str, response_model: t.Type[InstructorTypeVar]
