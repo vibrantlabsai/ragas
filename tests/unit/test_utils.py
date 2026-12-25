@@ -1,6 +1,9 @@
 import asyncio
+import io
+import logging
 import os
 import tempfile
+import typing as t
 
 import pytest
 
@@ -11,6 +14,7 @@ from ragas.utils import (
     create_nano_id,
     get_from_dict,
     get_test_directory,
+    patch_logger,
 )
 
 
@@ -225,3 +229,80 @@ class TestGetTestDirectory:
         with open(test_file, "r") as f:
             content = f.read()
         assert content == "test content"
+
+
+# ---------------------------------------------------------------------------
+# patch_logger
+# ---------------------------------------------------------------------------
+
+PATCH_LOGGER_TEST_LOGGER = "ragas.tests.patch_logger"
+
+
+@pytest.fixture
+def restore_logger_state():
+    """Put every logger a test touches back the way it was found."""
+    saved: t.Dict[str, t.Tuple[int, t.List[logging.Handler], bool]] = {}
+
+    def remember(name: str) -> logging.Logger:
+        logger = logging.getLogger(name)
+        if name not in saved:
+            saved[name] = (logger.level, list(logger.handlers), logger.propagate)
+        return logger
+
+    yield remember
+
+    for name, (level, handlers, propagate) in saved.items():
+        logger = logging.getLogger(name)
+        logger.setLevel(level)
+        logger.handlers[:] = handlers
+        logger.propagate = propagate
+
+
+def test_patch_logger_installs_a_single_handler(restore_logger_state):
+    logger = restore_logger_state(PATCH_LOGGER_TEST_LOGGER)
+
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+
+    assert logger.level == logging.DEBUG
+    assert len(logger.handlers) == 1
+
+
+def test_patch_logger_emits_each_record_once(restore_logger_state):
+    logger = restore_logger_state(PATCH_LOGGER_TEST_LOGGER)
+
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+
+    stream = io.StringIO()
+    for handler in logger.handlers:
+        handler.setStream(stream)
+    logger.debug("emitted once")
+
+    assert stream.getvalue().count("emitted once") == 1
+
+
+def test_patch_logger_keeps_application_handlers(restore_logger_state):
+    logger = restore_logger_state(PATCH_LOGGER_TEST_LOGGER)
+    application_stream = io.StringIO()
+    application_handler = logging.StreamHandler(application_stream)
+    logger.addHandler(application_handler)
+
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+
+    assert logger.handlers.count(application_handler) == 1
+    assert len(logger.handlers) == 2
+
+    logger.debug("to the application handler")
+    assert application_stream.getvalue().count("to the application handler") == 1
+
+
+def test_patch_logger_updates_level_without_adding_handlers(restore_logger_state):
+    logger = restore_logger_state(PATCH_LOGGER_TEST_LOGGER)
+
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.DEBUG)
+    patch_logger(PATCH_LOGGER_TEST_LOGGER, logging.INFO)
+
+    assert logger.level == logging.INFO
+    assert len(logger.handlers) == 1
