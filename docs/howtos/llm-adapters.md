@@ -154,7 +154,7 @@ from groq import Groq
 from ragas.llms import llm_factory
 
 client = Groq(api_key="your-key")
-llm = llm_factory("mixtral-8x7b", provider="groq", client=client)
+llm = llm_factory("openai/gpt-oss-20b", provider="groq", client=client)
 # Uses Instructor adapter automatically
 ```
 
