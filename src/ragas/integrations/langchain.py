@@ -190,7 +190,8 @@ class EvaluatorChain(Chain, RunEvaluator):
         assert example.inputs is not None
         assert example.outputs is not None
 
-        chain_eval = run.outputs
+        # Other evaluators may consume the same trace. Keep reference data local.
+        chain_eval = run.outputs.copy()
         chain_eval["question"] = example.inputs["question"]
         if "ground_truth" in get_required_columns_v1(self.metric):
             if example.outputs is None or "ground_truth" not in example.outputs:
