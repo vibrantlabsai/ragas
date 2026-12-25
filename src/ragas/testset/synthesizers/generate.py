@@ -50,6 +50,24 @@ if t.TYPE_CHECKING:
 RAGAS_TESTSET_GENERATION_GROUP_NAME = "ragas testset generation"
 logger = logging.getLogger(__name__)
 
+# Namespaces the testset modules emit from. They follow the modules under
+# ragas/testset/, not the ragas.experimental.testset.* paths those modules
+# lived at before the experimental package was promoted, which no logger
+# writes to any more.
+_DEBUG_LOGGER_NAMESPACES = (
+    "ragas.testset.synthesizers",
+    "ragas.testset.graph",
+    "ragas.testset.transforms",
+)
+
+
+def _enable_debug_logging() -> None:
+    """Send DEBUG records from the testset modules to a handler of their own."""
+    from ragas.utils import patch_logger
+
+    for namespace in _DEBUG_LOGGER_NAMESPACES:
+        patch_logger(namespace, logging.DEBUG)
+
 
 @dataclass
 class TestsetGenerator:
@@ -506,12 +524,7 @@ class TestsetGenerator:
         )
 
         if with_debugging_logs:
-            # TODO: Edit this before pre-release
-            from ragas.utils import patch_logger
-
-            patch_logger("ragas.experimental.testset.synthesizers", logging.DEBUG)
-            patch_logger("ragas.experimental.testset.graph", logging.DEBUG)
-            patch_logger("ragas.experimental.testset.transforms", logging.DEBUG)
+            _enable_debug_logging()
 
         if self.persona_list is None:
             self.persona_list = generate_personas_from_kg(

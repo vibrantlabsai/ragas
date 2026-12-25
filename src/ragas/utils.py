@@ -63,19 +63,29 @@ def check_if_sum_is_close(
     return total == int(round(close_to * multiplier))
 
 
-def patch_logger(module: str, level: int):
-    # enable debug logging
+class _RagasDebugHandler(logging.StreamHandler):
+    """Stream handler installed by :func:`patch_logger`.
+
+    A dedicated type so a later call recognises the handler this helper
+    installed instead of taking an application's handler for its own.
+    """
+
+
+def patch_logger(module: str, level: int) -> None:
+    """Enable ``level`` logging for ``module`` on a handler of its own.
+
+    The handler is installed once: calling this again for the same logger only
+    updates the level, so a record is not emitted once per call. Handlers the
+    application installed are left in place.
+    """
     patched_logger = logging.getLogger(module)
     patched_logger.setLevel(level=level)
-    # Create a handler for the asyncio logger
-    handler = logging.StreamHandler()  # or another type of Handler
-    handler.setLevel(logging.DEBUG)
-    # Optional: Set a formatter if you want a specific format for the logs
-    formatter = logging.Formatter("[%(name)s.%(levelname)s] %(message)s")
-    handler.setFormatter(formatter)
-    # Add the handler to the asyncio logger
-    patched_logger.addHandler(handler)
-    # Set propagate to False if you don't want it to log to the root logger's handlers as well
+    if not any(isinstance(h, _RagasDebugHandler) for h in patched_logger.handlers):
+        handler = _RagasDebugHandler()
+        handler.setLevel(logging.DEBUG)
+        handler.setFormatter(logging.Formatter("[%(name)s.%(levelname)s] %(message)s"))
+        patched_logger.addHandler(handler)
+    # Do not log to the root logger's handlers as well
     patched_logger.propagate = False
 
 
