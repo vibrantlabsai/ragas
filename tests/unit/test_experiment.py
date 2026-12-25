@@ -426,3 +426,35 @@ class TestUtilityFunctions:
         """Test find_git_root raises error when no git repo found."""
         with pytest.raises(ValueError, match="No git repository found"):
             find_git_root(temp_dir)
+
+
+@pytest.mark.asyncio
+async def test_async_callable_experiment_persists_resolved_rows(
+    sample_dataset, experiment_backend
+):
+    class EvaluateRow:
+        async def __call__(self, row):
+            return {"question": row.question, "score": row.score}
+
+    evaluate = experiment(backend=experiment_backend)(EvaluateRow())
+    result = await evaluate.arun(sample_dataset, name="callable")
+    assert len(result) == len(sample_dataset)
+    saved = experiment_backend.load_experiment("callable")
+    assert {row["question"]: row["score"] for row in saved} == {
+        row.question: row.score for row in sample_dataset
+    }
+
+
+@pytest.mark.asyncio
+async def test_sync_wrapper_returning_future_is_awaited_once():
+    calls = []
+
+    @experiment()
+    def wrapped(value):
+        calls.append(value)
+        result = asyncio.get_running_loop().create_future()
+        result.set_result({"score": value})
+        return result
+
+    assert await wrapped(0.75) == {"score": 0.75}
+    assert calls == [0.75]
