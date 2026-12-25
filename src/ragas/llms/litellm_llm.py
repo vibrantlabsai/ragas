@@ -172,6 +172,26 @@ class LiteLLMStructuredLLM(InstructorBaseRagasLLM):
                 loop.close()
                 asyncio.set_event_loop(None)
 
+    def _generate_sync(
+        self, prompt: str, response_model: t.Type[InstructorTypeVar]
+    ) -> InstructorTypeVar:
+        """Execute a synchronous LiteLLM call (no usage tracking).
+
+        Shared by generate() and, via asyncio.to_thread, by agenerate() when the
+        client is synchronous.
+        """
+        messages = []
+        if self.system_prompt:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
+        return self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            response_model=response_model,
+            **self.model_args,
+        )
+
     def generate(
         self, prompt: str, response_model: t.Type[InstructorTypeVar]
     ) -> InstructorTypeVar:
@@ -186,24 +206,13 @@ class LiteLLMStructuredLLM(InstructorBaseRagasLLM):
         Returns:
             Instance of response_model with generated data
         """
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": prompt})
-
         # If client is async, use the appropriate method to run it
         if self.is_async:
             result = self._run_async_in_current_loop(
                 self.agenerate(prompt, response_model)
             )
         else:
-            # Call LiteLLM with structured output
-            result = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                response_model=response_model,
-                **self.model_args,
-            )
+            result = self._generate_sync(prompt, response_model)
 
         # Track the usage
         track(
@@ -231,24 +240,25 @@ class LiteLLMStructuredLLM(InstructorBaseRagasLLM):
         Returns:
             Instance of response_model with generated data
         """
-        messages = []
-        if self.system_prompt:
-            messages.append({"role": "system", "content": self.system_prompt})
-        messages.append({"role": "user", "content": prompt})
-
-        # If client is not async, raise a helpful error
         if not self.is_async:
-            raise TypeError(
-                "Cannot use agenerate() with a synchronous client. Use generate() instead."
+            # Sync client: offload to a worker thread so the event loop is not
+            # blocked (same approach as InstructorLLM.agenerate).
+            result = await asyncio.to_thread(
+                self._generate_sync, prompt, response_model
             )
+        else:
+            messages = []
+            if self.system_prompt:
+                messages.append({"role": "system", "content": self.system_prompt})
+            messages.append({"role": "user", "content": prompt})
 
-        # Call LiteLLM async with structured output
-        result = await self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            response_model=response_model,
-            **self.model_args,
-        )
+            # Call LiteLLM async with structured output
+            result = await self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                response_model=response_model,
+                **self.model_args,
+            )
 
         # Track the usage
         track(
