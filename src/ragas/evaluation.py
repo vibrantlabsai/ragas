@@ -29,7 +29,12 @@ from ragas.exceptions import ExceptionInRunner
 from ragas.executor import Executor
 from ragas.integrations.helicone import helicone_config
 from ragas.llms import llm_factory
-from ragas.llms.base import BaseRagasLLM, InstructorBaseRagasLLM, LangchainLLMWrapper
+from ragas.llms.base import (
+    BaseRagasLLM,
+    InstructorBaseRagasLLM,
+    LangchainLLMWrapper,
+    collect_served_models,
+)
 from ragas.metrics._answer_correctness import AnswerCorrectness
 from ragas.metrics._aspect_critic import AspectCritic
 from ragas.metrics.base import (
@@ -54,6 +59,19 @@ if t.TYPE_CHECKING:
     from ragas.cost import CostCallbackHandler, TokenUsageParser
 
 RAGAS_EVALUATION_CHAIN_NAME = "ragas evaluation"
+
+
+def _collect_judge_models(collected: t.Sequence[str]) -> t.List[str]:
+    """Distinct served model IDs collected during this run (see #3222).
+
+    Models are collected per evaluation via a ContextVar, so overlapping
+    aevaluate() calls sharing one LLM each report only their own models.
+    """
+    models: t.List[str] = []
+    for model in collected:
+        if model not in models:
+            models.append(model)
+    return models
 
 
 async def aevaluate(
@@ -199,6 +217,12 @@ async def aevaluate(
         # init all the models
         metric.init(run_config)
 
+    # Collect served models for this run only. The ContextVar collector is
+    # inherited by the executor's metric tasks, and overlapping aevaluate()
+    # calls sharing one LLM each carry a separate collector.
+    served_collector_cm = collect_served_models()
+    collected_served_models = served_collector_cm.__enter__()
+
     executor = Executor(
         desc="Evaluating",
         keep_progress_bar=True,
@@ -323,10 +347,12 @@ async def aevaluate(
             ),
             ragas_traces=tracer.traces,
             run_id=_run_id,
+            judge_models=_collect_judge_models(collected_served_models),
         )
         if not evaluation_group_cm.ended:
             evaluation_rm.on_chain_end({"scores": result.scores})
     finally:
+        served_collector_cm.__exit__(None, None, None)
         # reset llms and embeddings if changed
         for i in llm_changed:
             t.cast(MetricWithLLM, metrics[i]).llm = None

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import logging
 import threading
 import typing as t
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import instructor
@@ -43,6 +45,27 @@ if t.TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+# Per-evaluation collectors for served model IDs. A ContextVar (rather than
+# slicing InstructorLLM.served_models by offset) keeps overlapping
+# aevaluate() calls that share one LLM from reporting each other's models:
+# each evaluation task carries its own collector list in its context, and
+# metric tasks/threads spawned from it inherit that list.
+_served_model_collectors: contextvars.ContextVar[
+    t.Tuple[t.List[str], ...]
+] = contextvars.ContextVar("ragas_served_model_collectors", default=())
+
+
+@contextmanager
+def collect_served_models() -> t.Iterator[t.List[str]]:
+    """Collect served model IDs recorded in this context (see #3222)."""
+    collector: t.List[str] = []
+    token = _served_model_collectors.set(_served_model_collectors.get() + (collector,))
+    try:
+        yield collector
+    finally:
+        _served_model_collectors.reset(token)
+
 
 # TypeVar for Instructor LLM response models
 InstructorTypeVar = t.TypeVar("T", bound=BaseModel)  # type: ignore
@@ -837,6 +860,14 @@ class InstructorLLM(InstructorBaseRagasLLM):
 
         self.cache = cache
 
+        # Served model IDs from provider replies, in call order (see #3222).
+        # `create` returns only the parsed object, so the raw completion's
+        # `model` field — the snapshot that actually served the call — is
+        # recorded here instead of being dropped. Stays empty when the
+        # client has no `create_with_completion` (or a call is served from
+        # cache, which makes no provider call at all).
+        self.served_models: t.List[str] = []
+
         # Check if client is async-capable at initialization
         self.is_async = self._check_client_async()
 
@@ -1124,6 +1155,26 @@ class InstructorLLM(InstructorBaseRagasLLM):
                 loop.close()
                 asyncio.set_event_loop(None)
 
+    def _is_instructor_client(self) -> bool:
+        """Whether the wrapped client is an Instructor client.
+
+        Only Instructor clients expose `create_with_completion`, which returns
+        the raw completion alongside the parsed object. Other clients — and
+        the mocks in the test-suite, which only stub `create` — keep the old
+        path, so this never changes behaviour for them.
+        """
+        return isinstance(
+            self.client, (instructor.Instructor, instructor.AsyncInstructor)
+        )
+
+    def _record_served_model(self, completion: t.Any) -> None:
+        """Remember the model ID that served a call, when the reply has one."""
+        model = getattr(completion, "model", None)
+        if isinstance(model, str) and model:
+            self.served_models.append(model)
+            for collector in _served_model_collectors.get():
+                collector.append(model)
+
     def _generate_sync(
         self, prompt: str, response_model: t.Type[InstructorTypeVar]
     ) -> InstructorTypeVar:
@@ -1149,12 +1200,24 @@ class InstructorLLM(InstructorBaseRagasLLM):
             )
         else:
             # OpenAI, Anthropic, LiteLLM
-            result = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                response_model=response_model,
-                **provider_kwargs,
-            )
+            completions = self.client.chat.completions
+            if self._is_instructor_client() and hasattr(
+                completions, "create_with_completion"
+            ):
+                result, completion = completions.create_with_completion(
+                    model=self.model,
+                    messages=messages,
+                    response_model=response_model,
+                    **provider_kwargs,
+                )
+                self._record_served_model(completion)
+            else:
+                result = completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_model=response_model,
+                    **provider_kwargs,
+                )
 
         return result
 
@@ -1211,12 +1274,24 @@ class InstructorLLM(InstructorBaseRagasLLM):
             )
         else:
             # OpenAI, Anthropic, LiteLLM
-            result = await self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                response_model=response_model,
-                **provider_kwargs,
-            )
+            completions = self.client.chat.completions
+            if self._is_instructor_client() and hasattr(
+                completions, "create_with_completion"
+            ):
+                result, completion = await completions.create_with_completion(
+                    model=self.model,
+                    messages=messages,
+                    response_model=response_model,
+                    **provider_kwargs,
+                )
+                self._record_served_model(completion)
+            else:
+                result = await completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_model=response_model,
+                    **provider_kwargs,
+                )
 
         # Track the usage
         track(
