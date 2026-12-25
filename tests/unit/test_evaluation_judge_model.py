@@ -8,7 +8,6 @@ new snapshot mid-run.
 
 import asyncio
 import json
-import threading
 
 import httpx
 import pytest
@@ -193,66 +192,74 @@ def test_evaluate_records_both_snapshots_when_alias_moves_mid_run():
     )
 
 
-def test_aevaluate_overlapping_runs_sharing_llm_report_only_own_snapshot():
+    def test_aevaluate_overlapping_runs_sharing_llm_report_only_own_snapshot():
     # ZrsMaaa's repro on #3232: hold A's response until B finishes; A must
-    # not report B's snapshot.
-    release_a = threading.Event()
-    state = {"n": 0}
-
-    def handler(request):
-        state["n"] += 1
-        if state["n"] == 1:
-            release_a.wait(timeout=10)
-            model = "snapshot-A"
-        else:
-            model = "snapshot-B"
-            release_a.set()
-        return httpx.Response(
-            200,
-            json={
-                "id": "chatcmpl-test",
-                "object": "chat.completion",
-                "created": 0,
-                "model": model,
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {
-                            "role": "assistant",
-                            "content": json.dumps({"reason": "ok", "verdict": 1}),
-                        },
-                        "finish_reason": "stop",
-                    }
-                ],
-                "usage": {
-                    "prompt_tokens": 1,
-                    "completion_tokens": 1,
-                    "total_tokens": 2,
-                },
-            },
-        )
-
-    client = AsyncOpenAI(
-        api_key="sk-test",
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
-    )
-    llm = llm_factory("gpt-4o-mini", client=client)
-
+    # not report B's snapshot. The mock handler must be async: httpx calls
+    # it inline, so a blocking wait would stall the event loop B needs.
     async def run_both():
-        return await asyncio.gather(
-            aevaluate(
-                _dataset(),
-                metrics=[AspectCritic(name="polite", definition="Is it polite?")],
-                llm=llm,
-                show_progress=False,
-            ),
-            aevaluate(
-                _dataset(),
-                metrics=[AspectCritic(name="polite", definition="Is it polite?")],
-                llm=llm,
-                show_progress=False,
-            ),
+        release_a = asyncio.Event()
+        a_started = asyncio.Event()
+        state = {"n": 0}
+
+        async def handler(request):
+            state["n"] += 1
+            if state["n"] == 1:
+                a_started.set()
+                await release_a.wait()
+                model = "snapshot-A"
+            else:
+                model = "snapshot-B"
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-test",
+                    "object": "chat.completion",
+                    "created": 0,
+                    "model": model,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": json.dumps({"reason": "ok", "verdict": 1}),
+                            },
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 1,
+                        "completion_tokens": 1,
+                        "total_tokens": 2,
+                    },
+                },
+            )
+
+        client = AsyncOpenAI(
+            api_key="sk-test",
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         )
+        llm = llm_factory("gpt-4o-mini", client=client)
+
+        task_a = asyncio.create_task(
+            aevaluate(
+                _dataset(),
+                metrics=[AspectCritic(name="polite", definition="Is it polite?")],
+                llm=llm,
+                show_progress=False,
+            )
+        )
+        try:
+            await asyncio.wait_for(a_started.wait(), timeout=10)
+            second = await aevaluate(
+                _dataset(),
+                metrics=[AspectCritic(name="polite", definition="Is it polite?")],
+                llm=llm,
+                show_progress=False,
+            )
+        finally:
+            release_a.set()
+        first = await task_a
+        return first, second
 
     with pytest.warns(DeprecationWarning):
         first, second = asyncio.run(run_both())
