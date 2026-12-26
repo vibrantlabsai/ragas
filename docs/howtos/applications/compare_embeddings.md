@@ -29,8 +29,8 @@ For this tutorial notebook, I am using papers from Semantic Scholar that is rela
 
 ```python
 from llama_index.core import download_loader
-from ragas.testset.evolutions import simple, reasoning, multi_context
-from ragas.testset.generator import TestsetGenerator
+from ragas.testset import TestsetGenerator
+from ragas.llms import LangchainLLMWrapper
 from langchain_openai import ChatOpenAI
 from ragas.embeddings import OpenAIEmbeddings
 import openai
@@ -41,18 +41,20 @@ query_space = "large language models"
 documents = loader.load_data(query=query_space, limit=100)
 
 # generator with openai models
-generator_llm = ChatOpenAI(model="gpt-4o-mini")
-critic_llm = ChatOpenAI(model="gpt-4o")
+generator_llm = LangchainLLMWrapper(ChatOpenAI(model="gpt-4o-mini"))
 openai_client = openai.OpenAI()
 embeddings = OpenAIEmbeddings(client=openai_client)
 
-generator = TestsetGenerator.from_langchain(generator_llm, critic_llm, embeddings)
-
-
-distributions = {simple: 0.5, multi_context: 0.4, reasoning: 0.1}
+generator = TestsetGenerator(
+    llm=generator_llm,
+    embedding_model=embeddings,
+)
 
 # generate testset
-testset = generator.generate_with_llamaindex_docs(documents, 100, distributions)
+testset = generator.generate_with_llamaindex_docs(
+    documents,
+    testset_size=100,
+)
 test_df = testset.to_pandas()
 ```
 
@@ -62,8 +64,8 @@ test_df = testset.to_pandas()
 </figure>
 
 ```python
-test_questions = test_df["question"].values.tolist()
-test_answers = [[item] for item in test_df["answer"].values.tolist()]
+test_questions = test_df["user_input"].values.tolist()
+test_answers = test_df["reference"].values.tolist()
 ```
 
 
