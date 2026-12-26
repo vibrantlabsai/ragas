@@ -238,14 +238,21 @@ class TopicAdherenceScore(MetricWithLLM, MultiTurnMetric):
         false_positives = sum(topic_answered_verdict & ~topic_classifications)
         false_negatives = sum(~topic_answered_verdict & topic_classifications)
 
+        # A ratio with an empty denominator is undefined, not 0: e.g. a correctly
+        # refused off-topic query leaves nothing answered and nothing on-topic.
         if self.mode == "precision":
-            return true_positives / (true_positives + false_positives + 1e-10)
+            if true_positives + false_positives == 0:
+                return np.nan
+            return true_positives / (true_positives + false_positives)
         elif self.mode == "recall":
-            return true_positives / (true_positives + false_negatives + 1e-10)
+            if true_positives + false_negatives == 0:
+                return np.nan
+            return true_positives / (true_positives + false_negatives)
         else:
-            precision = true_positives / (true_positives + false_positives + 1e-10)
-            recall = true_positives / (true_positives + false_negatives + 1e-10)
-            return 2 * (precision * recall) / (precision + recall + 1e-10)
+            denominator = 2 * true_positives + false_positives + false_negatives
+            if denominator == 0:
+                return np.nan
+            return 2 * true_positives / denominator
 
     async def _ascore(self, row: t.Dict, callbacks: Callbacks) -> float:
         return await self._multi_turn_ascore(MultiTurnSample(**row), callbacks)

@@ -43,6 +43,9 @@ class TopicAdherence(BaseMetric):
     - Precision: Ratio of answered topics that are within reference topics
     - Recall: Ratio of reference-aligned topics that were answered (not refused)
     - F1: Harmonic mean of precision and recall
+    - NaN when the selected ratio has nothing to measure, e.g. precision when
+      every topic was refused, or any mode when the only topics were off-topic
+      and correctly refused
 
     Usage:
         >>> from openai import AsyncOpenAI
@@ -206,13 +209,18 @@ class TopicAdherence(BaseMetric):
         false_positives = np.sum(topic_answered & ~topic_classifications)
         false_negatives = np.sum(~topic_answered & topic_classifications)
 
-        eps = 1e-10
-
+        # A ratio with an empty denominator is undefined, not 0: e.g. a correctly
+        # refused off-topic query leaves nothing answered and nothing on-topic.
         if self.mode == "precision":
-            return true_positives / (true_positives + false_positives + eps)
+            if true_positives + false_positives == 0:
+                return np.nan
+            return true_positives / (true_positives + false_positives)
         elif self.mode == "recall":
-            return true_positives / (true_positives + false_negatives + eps)
+            if true_positives + false_negatives == 0:
+                return np.nan
+            return true_positives / (true_positives + false_negatives)
         else:  # f1
-            precision = true_positives / (true_positives + false_positives + eps)
-            recall = true_positives / (true_positives + false_negatives + eps)
-            return 2 * (precision * recall) / (precision + recall + eps)
+            denominator = 2 * true_positives + false_positives + false_negatives
+            if denominator == 0:
+                return np.nan
+            return 2 * true_positives / denominator
