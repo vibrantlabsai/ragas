@@ -111,20 +111,19 @@ class OverlapScoreBuilder(RelationshipBuilder):
         all_items = []
         for node in nodes:
             items = node.get_property(property_name)
-            if items is not None:
-                if isinstance(items, str):
-                    all_items.append(items)
-                elif isinstance(items, list):
-                    all_items.extend(items)
-                else:
-                    pass
+            if items is None:
+                continue
+            if self.key_name is not None:
+                items = items.get(self.key_name, [])
+            # Count the same entities that the case-insensitive matcher compares.
+            if isinstance(items, str):
+                all_items.append(items.lower())
+            elif isinstance(items, list):
+                all_items.extend(item.lower() for item in items)
 
-        num_unique_items = len(set(all_items))
-        num_noisy_items = max(1, int(num_unique_items * percent_cut_off))
-        noisy_list = list(dict(Counter(all_items).most_common()).keys())[
-            :num_noisy_items
-        ]
-        return noisy_list
+        counts = Counter(all_items)
+        num_noisy_items = max(1, int(len(counts) * percent_cut_off))
+        return [item for item, _ in counts.most_common(num_noisy_items)]
 
     async def transform(self, kg: KnowledgeGraph) -> t.List[Relationship]:
         if self.property_name is None:
@@ -150,9 +149,9 @@ class OverlapScoreBuilder(RelationshipBuilder):
                 overlaps = []
                 overlapped_items = []
                 for x in node_x_items:
-                    if x not in noisy_items:
+                    if x.lower() not in noisy_items:
                         for y in node_y_items:
-                            if y not in noisy_items:
+                            if y.lower() not in noisy_items:
                                 similarity = 1 - distance_measure.distance(
                                     x.lower(), y.lower()
                                 )
