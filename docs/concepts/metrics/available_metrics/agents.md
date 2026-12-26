@@ -102,7 +102,7 @@ if __name__ == "__main__":
 ```
 Output
 ```
-Topic Adherence (precision): 0.6666666666444444
+Topic Adherence (precision): 0.6666666666666666
 ```
 
 
@@ -113,7 +113,7 @@ metric = TopicAdherence(llm=llm, mode="recall")
 ```
 Output
 ```
-0.99999999995
+1.0
 ```
 
 ### Legacy API (Deprecated)
