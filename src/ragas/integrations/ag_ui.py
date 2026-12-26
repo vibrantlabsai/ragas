@@ -1051,23 +1051,25 @@ async def call_ag_ui_endpoint(
         ) as response:
             response.raise_for_status()
 
-            # Parse SSE stream line by line
+            # SSE joins data fields with newlines and dispatches on a blank line.
+            data_lines: List[str] = []
             async for line in response.aiter_lines():
-                line = line.strip()
+                if line:
+                    field, _, value = line.partition(":")
+                    if field == "data":
+                        data_lines.append(value.removeprefix(" "))
+                    continue
 
-                # SSE format: "data: {...}"
-                if line.startswith("data: "):
-                    json_data = line[6:]  # Remove "data: " prefix
+                if not data_lines:
+                    continue
 
-                    try:
-                        # Parse JSON and convert to Event using TypeAdapter
-                        # TypeAdapter properly handles discriminated unions based on 'type' field
-                        event_dict = json.loads(json_data)
-                        event = event_adapter.validate_python(event_dict)
-                        events.append(event)
-                    except (json.JSONDecodeError, ValueError) as e:
-                        logger.warning(f"Failed to parse SSE event: {e}")
-                        continue
+                json_data = "\n".join(data_lines)
+                data_lines.clear()
+                try:
+                    event_dict = json.loads(json_data)
+                    events.append(event_adapter.validate_python(event_dict))
+                except ValueError as e:
+                    logger.warning(f"Failed to parse SSE event: {e}")
 
     return events
 
