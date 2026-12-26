@@ -34,10 +34,8 @@ For this tutorial notebook, I am using papers from Arxiv that is related to larg
 
 ```python
 import os
-from llama_index import download_loader, SimpleDirectoryReader
+from llama_index.core import SimpleDirectoryReader
 from ragas.testset import TestsetGenerator
-from ragas.testset.generator import TestsetGenerator
-from ragas.testset.evolutions import simple, reasoning, multi_context
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 os.environ["OPENAI_API_KEY"] = "Your OPEN AI key"
@@ -48,16 +46,19 @@ documents = reader.load_data()
 
 # generator with openai models
 generator_llm = ChatOpenAI(model="gpt-4o-mini")
-critic_llm = ChatOpenAI(model="gpt-4o")
 embeddings = OpenAIEmbeddings()
 
-generator = TestsetGenerator.from_langchain(generator_llm, critic_llm, embeddings)
-
-distributions = {simple: 0.5, multi_context: 0.4, reasoning: 0.1}
+generator = TestsetGenerator.from_langchain(
+    llm=generator_llm,
+    embedding_model=embeddings,
+)
 
 # generate testset
-testset = generator.generate_with_llama_index_docs(documents, 100, distributions)
-testset.to_pandas()
+testset = generator.generate_with_llamaindex_docs(
+    documents,
+    testset_size=100,
+)
+test_df = testset.to_pandas()
 ```
 
 <p align="left">
@@ -65,8 +66,8 @@ testset.to_pandas()
 </p>
 
 ```python
-test_questions = test_df["question"].values.tolist()
-test_answers = [[item] for item in test_df["answer"].values.tolist()]
+test_questions = test_df["user_input"].values.tolist()
+test_answers = test_df["reference"].values.tolist()
 ```
 
 
