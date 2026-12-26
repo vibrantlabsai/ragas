@@ -3,6 +3,7 @@ import random
 import time
 import typing as t
 import uuid
+from itertools import combinations
 
 import pytest
 
@@ -646,6 +647,47 @@ def test_find_n_indirect_clusters_handles_worst_case_grouping():
     finally:
         # Restore original random state to avoid affecting other tests
         random.setstate(original_state)
+
+
+@pytest.mark.parametrize("n", [10, 12])
+def test_find_n_indirect_clusters_with_disjoint_triangles(n: int):
+    # Each triangle has three possible starting nodes but only one distinct
+    # three-document cluster. Fixed IDs make the initial sample repeat topics.
+    nodes = [Node(id=uuid.UUID(int=i), type=NodeType.DOCUMENT) for i in range(1, 31)]
+    kg = KnowledgeGraph(nodes=nodes)
+    expected = []
+    for i in range(0, len(nodes), 3):
+        topic = nodes[i : i + 3]
+        expected.append(set(topic))
+        for source, target in combinations(topic, 2):
+            kg.add(
+                Relationship(
+                    source=source,
+                    target=target,
+                    type="cosine_similarity",
+                    bidirectional=True,
+                )
+            )
+
+    clusters = kg.find_n_indirect_clusters(n=n, depth_limit=3)
+
+    assert len(clusters) == len(expected)
+    assert_clusters_equal(clusters, expected)
+
+
+def test_find_n_indirect_clusters_with_unusable_first_start():
+    # The seeded shuffle starts at the self-loop, which has no valid path.
+    a, b, c = [Node(id=uuid.UUID(int=i)) for i in range(1, 4)]
+    kg = KnowledgeGraph(nodes=[a, b, c])
+    kg.add(Relationship(source=b, target=b, type="link"))
+    kg.add(Relationship(source=a, target=c, type="link"))
+    kg.add(Relationship(source=c, target=b, type="ignored"))
+
+    clusters = kg.find_n_indirect_clusters(
+        n=1, relationship_condition=lambda rel: rel.type == "link"
+    )
+
+    assert clusters == [{a, c}]
 
 
 def test_find_indirect_clusters_with_condition():

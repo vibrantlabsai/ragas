@@ -487,12 +487,13 @@ class KnowledgeGraph:
         fewer than n clusters if the graph is very sparse or if there aren't enough nodes to form n distinct clusters.
 
         To maximize diversity in the results:
-        1. Random starting nodes are selected
+        1. Starting nodes are shuffled and searched in batches
         2. Paths from each starting node are grouped
         3. Clusters are selected in round-robin fashion from each group until n unique clusters are found
         4. Duplicate clusters are eliminated
         5. When a superset cluster is found (e.g., {A,B,C,D}), any existing subset clusters (e.g., {A,B,C})
            are removed to avoid redundancy
+        6. If a batch yields too few distinct clusters, the search continues with the next batch
 
         Parameters
         ----------
@@ -546,9 +547,8 @@ class KnowledgeGraph:
 
         # Aggregate clusters for each start node
         start_node_clusters: dict[Node, set[frozenset[Node]]] = {}
-        # sample enough starting nodes to handle worst case grouping scenario where nodes are grouped
-        # in independent clusters of size equal to depth_limit. This only surfaces when there are less
-        # unique edges than nodes.
+        # A retained cluster covers at most depth_limit starting nodes.
+        # For sparse graphs, allow for this worst case in the first batch.
         connected_nodes: set[Node] = set().union(*unique_edges)
         sample_size: int = (
             (n - 1) * depth_limit + 1
@@ -595,27 +595,31 @@ class KnowledgeGraph:
         node_hash = hashlib.sha256(node_ids_str.encode("utf-8")).hexdigest()
         rng = random.Random(int(node_hash[:8], 16))  # Use first 8 hex chars as seed
         rng.shuffle(start_nodes)
-        samples: list[Node] = start_nodes[:sample_size]
-        for start_node in samples:
-            dfs(start_node, start_node, set())
 
-        start_node_clusters_list: list[set[frozenset[Node]]] = list(
-            start_node_clusters.values()
-        )
+        def candidate_clusters() -> t.Iterator[frozenset[Node]]:
+            # At the default depth, each disjoint triangle yields one cluster
+            # from three starts. Only search another batch if needed.
+            for offset in range(0, len(start_nodes), sample_size):
+                for start_node in start_nodes[offset : offset + sample_size]:
+                    dfs(start_node, start_node, set())
 
-        # Iteratively pop from each start_node_clusters until we have n unique clusters
-        # Avoid adding duplicates and subset/superset pairs so we have diversity. We
-        # favor supersets over subsets if we are given a choice.
+                # Visit the starting nodes in round-robin order within each batch.
+                groups = list(start_node_clusters.values())
+                start_node_clusters.clear()
+                cursor = 0
+                while groups:
+                    index = cursor % len(groups)
+                    group = groups[index]
+                    yield group.pop()
+                    if group:
+                        cursor += 1
+                    else:
+                        groups.pop(index)
+
         unique_clusters: set[frozenset[Node]] = set()
-        i = 0
-        while len(unique_clusters) < n and start_node_clusters_list:
-            # Cycle through the start node clusters
-            current_index = i % len(start_node_clusters_list)
-
-            current_start_node_clusters: set[frozenset[Node]] = (
-                start_node_clusters_list[current_index]
-            )
-            cluster: frozenset[Node] = current_start_node_clusters.pop()
+        for cluster in candidate_clusters():
+            if cluster in unique_clusters:
+                continue
 
             # Check if the new cluster is a subset of any existing cluster
             # and collect any existing clusters that are subsets of this cluster
@@ -634,13 +638,8 @@ class KnowledgeGraph:
                 # Remove any subsets of the new cluster
                 unique_clusters -= subsets_to_remove
                 unique_clusters.add(cluster)
-
-            # If this set is now empty, remove it
-            if not current_start_node_clusters:
-                start_node_clusters_list.pop(current_index)
-                # Don't increment i since we removed an element to account for shift
-            else:
-                i += 1
+                if len(unique_clusters) == n:
+                    break
 
         return [set(cluster) for cluster in unique_clusters]
 
