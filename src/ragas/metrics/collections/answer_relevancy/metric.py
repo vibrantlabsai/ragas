@@ -143,11 +143,12 @@ class AnswerRelevancy(BaseMetric):
         norm = np.linalg.norm(gen_question_vec, axis=1) * np.linalg.norm(
             question_vec, axis=1
         )
-        cosine_sim = (
-            np.dot(gen_question_vec, question_vec.T).reshape(
-                -1,
-            )
-            / norm
+        # A zero embedding contributes zero without invalidating the other questions.
+        cosine_sim = np.divide(
+            np.dot(gen_question_vec, question_vec.T).reshape(-1),
+            norm,
+            out=np.zeros_like(norm),
+            where=norm != 0,
         )
 
         # Score is average cosine similarity, reduced to 0 if response is noncommittal
