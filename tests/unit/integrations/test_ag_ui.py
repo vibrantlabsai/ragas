@@ -663,6 +663,40 @@ async def test_call_ag_ui_endpoint():
     not _has_fastapi_deps(), reason="httpx or ag-ui-protocol not installed"
 )
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [
+        'data:{"type":"TEXT_MESSAGE_CONTENT","message_id":"m1","delta":"City: Paris"}',
+        'data: {"type":"TEXT_MESSAGE_CONTENT",\n: keep-alive\ndata: "message_id":"m1","delta":"City: Paris"}',
+    ],
+    ids=["no-space", "multiline"],
+)
+async def test_run_ag_ui_row_sse_data_fields(content):
+    """A valid SSE encoding must not turn an agent response into a missing answer."""
+    import httpx
+
+    from ragas.integrations.ag_ui import run_ag_ui_row
+
+    stream = (
+        'data: {"type":"TEXT_MESSAGE_START","message_id":"m1","role":"assistant"}\n\n'
+        f"{content}\n\n"
+        'data: {"type":"TEXT_MESSAGE_END","message_id":"m1"}\n\n'
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=stream))
+    with patch(
+        "httpx.AsyncClient", return_value=httpx.AsyncClient(transport=transport)
+    ):
+        row = await run_ag_ui_row(
+            {"user_input": "Capital of France?"}, "http://test/agent"
+        )
+
+    assert row["response"] == "City: Paris"
+
+
+@pytest.mark.skipif(
+    not _has_fastapi_deps(), reason="httpx or ag-ui-protocol not installed"
+)
+@pytest.mark.asyncio
 async def test_call_ag_ui_endpoint_with_config():
     """Test HTTP client with thread_id and agent_config."""
     from unittest.mock import AsyncMock, MagicMock
