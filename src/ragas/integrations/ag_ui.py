@@ -424,9 +424,11 @@ class AGUIEventCollector:
         which is required for MultiTurnSample validation (ToolMessage must be
         preceded by an AIMessage with tool_calls).
         """
-        # Find the most recent AIMessage
+        # A tool-only reply must not borrow the previous turn's assistant message.
         ai_msg_idx = None
         for i in range(len(self.messages) - 1, -1, -1):
+            if isinstance(self.messages[i], HumanMessage):
+                break
             if isinstance(self.messages[i], AIMessage):
                 ai_msg_idx = i
                 break
@@ -484,9 +486,9 @@ class AGUIEventCollector:
                 )
                 self._completed_tool_calls.clear()
         else:
-            # No AIMessage found at all - create one
+            # This turn started with a tool call, without any assistant text.
             logger.warning(
-                "ToolCallResult received but no AIMessage found. Creating synthetic AIMessage."
+                "No AIMessage in the current turn. Creating one for the tool result."
             )
             if self._completed_tool_calls:
                 new_tool_calls = list(self._completed_tool_calls.values())
@@ -767,7 +769,8 @@ def convert_to_ragas_messages(
     Notes
     -----
     - Streaming events (Start->Content->End) are automatically reconstructed
-    - Tool calls are associated with the preceding AI message
+    - Tool calls are associated with the preceding AI message in the same turn.
+      A turn that starts with a tool call gets its own AI message.
     - Non-message events (lifecycle, state) are silently filtered
     - Incomplete event sequences are logged as warnings
     - AG-UI metadata can be preserved in message.metadata when metadata=True

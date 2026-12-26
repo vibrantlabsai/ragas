@@ -313,6 +313,43 @@ def test_tool_call_argument_parsing_error(caplog):
     assert messages[0].tool_calls[0].args["raw_args"] == "{invalid json"
 
 
+def test_tool_call_after_user_message_stays_in_the_new_turn():
+    from importlib.metadata import version
+
+    from ragas.dataset_schema import MultiTurnSample
+    from ragas.integrations.ag_ui import convert_to_ragas_messages
+    from ragas.messages import ToolCall
+
+    events = [
+        MessagesSnapshotEvent(
+            messages=[
+                UserMessage(id="q1", content="ragas"),
+                AssistantMessage(id="a1", content=version("ragas")),
+                UserMessage(id="q2", content="ag-ui-protocol"),
+            ]
+        ),
+        ToolCallStartEvent(tool_call_id="lookup", tool_call_name="version"),
+        ToolCallArgsEvent(
+            tool_call_id="lookup", delta='{"distribution_name":"ag-ui-protocol"}'
+        ),
+        ToolCallEndEvent(tool_call_id="lookup"),
+        ToolCallResultEvent(
+            tool_call_id="lookup",
+            message_id="result",
+            content=version("ag-ui-protocol"),
+        ),
+    ]
+
+    sample = MultiTurnSample(user_input=convert_to_ragas_messages(events))
+
+    _, previous, _, assistant, result = sample.user_input
+    assert previous.tool_calls is None
+    assert assistant.tool_calls == [
+        ToolCall(name="version", args={"distribution_name": "ag-ui-protocol"})
+    ]
+    assert result.content == version("ag-ui-protocol")
+
+
 def test_tool_call_result_retroactive_attachment():
     """
     Tests that ToolCallResultEvent correctly finds the previous AIMessage
