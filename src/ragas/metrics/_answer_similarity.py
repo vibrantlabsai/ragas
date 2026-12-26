@@ -97,6 +97,9 @@ class SemanticSimilarity(MetricWithEmbeddings, SingleTurnMetric):
             embedding_2_normalized = embedding_2 / norms_2
             similarity = embedding_1_normalized @ embedding_2_normalized.T
             score = similarity.flatten()
+            # A normalized vector dotted with itself can round below or above 1.
+            if 0 < norms_1.item() < np.inf and np.array_equal(embedding_1, embedding_2):
+                score.fill(1.0)
 
         assert isinstance(score, np.ndarray), "Expects ndarray"
         if self.threshold:
