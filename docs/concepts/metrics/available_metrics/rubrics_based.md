@@ -194,7 +194,7 @@ result = await metric.ascore(
 from ragas import evaluate
 from datasets import Dataset
 
-from ragas.metrics import rubrics_score_without_reference, rubrics_score_with_reference
+from ragas.metrics import RubricsScore
 
 rows = {
     "question": [
@@ -216,6 +216,24 @@ rows = {
 
 dataset = Dataset.from_dict(rows)
 
+# Reference-free scoring: RubricsScore uses the default reference-free rubrics.
+rubrics_score_without_reference = RubricsScore(name="rubrics_score_without_reference")
+
+# Reference-based scoring: the legacy RubricsScore has no with_reference flag,
+# so pass rubrics that compare the response with the reference. The reference
+# column is included in the prompt when the dataset provides one.
+with_reference_rubrics = {
+    "score1_description": "The response is entirely incorrect, irrelevant, or does not align with the reference in any meaningful way.",
+    "score2_description": "The response partially matches the reference but contains major errors, significant omissions, or irrelevant information.",
+    "score3_description": "The response aligns with the reference overall but lacks sufficient detail, clarity, or contains minor inaccuracies.",
+    "score4_description": "The response is mostly accurate, aligns closely with the reference, and contains only minor issues or omissions.",
+    "score5_description": "The response is fully accurate, completely aligns with the reference, and is clear, thorough, and detailed.",
+}
+rubrics_score_with_reference = RubricsScore(
+    name="rubrics_score_with_reference",
+    rubrics=with_reference_rubrics,
+)
+
 result = evaluate(
     dataset,
     metrics=[rubrics_score_without_reference, rubrics_score_with_reference],
@@ -225,7 +243,7 @@ result = evaluate(
 Custom rubrics with legacy API:
 
 ```python
-from ragas.metrics._domain_specific_rubrics import RubricsScore
+from ragas.metrics import RubricsScore
 
 my_custom_rubrics = {
     "score1_description": "answer and ground truth are completely different",
