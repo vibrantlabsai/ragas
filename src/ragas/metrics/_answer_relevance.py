@@ -104,11 +104,12 @@ class ResponseRelevancy(MetricWithLLM, MetricWithEmbeddings, SingleTurnMetric):
         norm = np.linalg.norm(gen_question_vec, axis=1) * np.linalg.norm(
             question_vec, axis=1
         )
-        return (
-            np.dot(gen_question_vec, question_vec.T).reshape(
-                -1,
-            )
-            / norm
+        # A zero embedding contributes zero without invalidating the other questions.
+        return np.divide(
+            np.dot(gen_question_vec, question_vec.T).reshape(-1),
+            norm,
+            out=np.zeros_like(norm),
+            where=norm != 0,
         )
 
     def _calculate_score(
