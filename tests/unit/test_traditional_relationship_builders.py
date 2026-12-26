@@ -11,6 +11,7 @@ import pytest
 from ragas.testset.graph import KnowledgeGraph, Node, NodeType, Relationship
 from ragas.testset.transforms.relationship_builders.traditional import (
     JaccardSimilarityBuilder,
+    OverlapScoreBuilder,
 )
 
 
@@ -268,6 +269,28 @@ def test__find_similar_embedding_pairs_jaccard(n_test_sets, max_len, threshold):
             if i == x and j == y:
                 assert similarity_float == pytest.approx(expected_similarity)
                 break
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key_name", [None, "names"])
+async def test_overlap_filters_common_entities_before_matching(key_name):
+    def node(names):
+        entities = {key_name: names} if key_name else names
+        return Node(type=NodeType.CHUNK, properties={"entities": entities})
+
+    first = node(["ACME", "Paris"])
+    second = node(["Acme", "London"])
+    third = node(["acme", "PARIS"])
+    kg = KnowledgeGraph(nodes=[first, second, third])
+    builder = OverlapScoreBuilder(key_name=key_name)
+
+    relationships = await builder.transform(kg)
+
+    assert len(relationships) == 1
+    assert relationships[0].source == first
+    assert relationships[0].target == third
+    assert relationships[0].properties["overlapped_items"] == [("Paris", "PARIS")]
+    assert relationships[0].properties["entities_overlap_score"] == 1.0
 
 
 class TestJaccardSimilarityBuilder:
