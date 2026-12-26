@@ -1,6 +1,7 @@
 """Factual Correctness metrics v2 - Modern implementation with multi-modal scoring."""
 
 import typing as t
+from collections import Counter
 from typing import List
 
 import numpy as np
@@ -191,7 +192,10 @@ class FactualCorrectness(BaseMetric):
             return np.array([], dtype=bool)
 
         verdicts = await self._verify_claims(claims, reference_text)
-        if not verdicts.statements:
-            return np.array([], dtype=bool)
+        # Verdicts can arrive out of order, but each claim occurrence must be judged.
+        if Counter(stmt.statement for stmt in verdicts.statements) != Counter(claims):
+            raise ValueError(
+                "FactualCorrectness expected one verdict per claim with the original statement text."
+            )
 
         return np.array([bool(stmt.verdict) for stmt in verdicts.statements])
