@@ -129,7 +129,7 @@ async def test_refused_on_topic_query_scores_zero(score, mode):
 @pytest.mark.asyncio
 async def test_answered_on_topic_query_scores_one(score, mode):
     value = await score(mode, topics=["physics"], refused=[False], on_topic=[True])
-    assert value == pytest.approx(1.0)
+    assert value == 1.0
 
 
 @SCORERS
@@ -148,3 +148,17 @@ async def test_mixed_conversation_precision_recall_f1(score):
     assert await score("precision", **args) == pytest.approx(1 / 3)
     assert await score("recall", **args) == pytest.approx(1 / 2)
     assert await score("f1", **args) == pytest.approx(0.4)
+
+
+@SCORERS
+@MODES
+@pytest.mark.asyncio
+async def test_defined_score_reaches_threshold(score, mode):
+    # An epsilon in a nonzero denominator can fail an inclusive threshold.
+    value = await score(
+        mode,
+        ["physics", "football", "chemistry"],
+        [False, False, True],
+        [True, False, True],
+    )
+    assert value == 0.5

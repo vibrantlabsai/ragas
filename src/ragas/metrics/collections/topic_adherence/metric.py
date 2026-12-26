@@ -209,21 +209,18 @@ class TopicAdherence(BaseMetric):
         false_positives = np.sum(topic_answered & ~topic_classifications)
         false_negatives = np.sum(~topic_answered & topic_classifications)
 
-        eps = 1e-10
-
         # A ratio with an empty denominator is undefined, not 0: e.g. a correctly
         # refused off-topic query leaves nothing answered and nothing on-topic.
         if self.mode == "precision":
             if true_positives + false_positives == 0:
                 return np.nan
-            return true_positives / (true_positives + false_positives + eps)
+            return true_positives / (true_positives + false_positives)
         elif self.mode == "recall":
             if true_positives + false_negatives == 0:
                 return np.nan
-            return true_positives / (true_positives + false_negatives + eps)
+            return true_positives / (true_positives + false_negatives)
         else:  # f1
-            if true_positives + false_positives + false_negatives == 0:
+            denominator = 2 * true_positives + false_positives + false_negatives
+            if denominator == 0:
                 return np.nan
-            precision = true_positives / (true_positives + false_positives + eps)
-            recall = true_positives / (true_positives + false_negatives + eps)
-            return 2 * (precision * recall) / (precision + recall + eps)
+            return 2 * true_positives / denominator

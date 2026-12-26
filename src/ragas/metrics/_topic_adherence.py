@@ -243,17 +243,16 @@ class TopicAdherenceScore(MetricWithLLM, MultiTurnMetric):
         if self.mode == "precision":
             if true_positives + false_positives == 0:
                 return np.nan
-            return true_positives / (true_positives + false_positives + 1e-10)
+            return true_positives / (true_positives + false_positives)
         elif self.mode == "recall":
             if true_positives + false_negatives == 0:
                 return np.nan
-            return true_positives / (true_positives + false_negatives + 1e-10)
+            return true_positives / (true_positives + false_negatives)
         else:
-            if true_positives + false_positives + false_negatives == 0:
+            denominator = 2 * true_positives + false_positives + false_negatives
+            if denominator == 0:
                 return np.nan
-            precision = true_positives / (true_positives + false_positives + 1e-10)
-            recall = true_positives / (true_positives + false_negatives + 1e-10)
-            return 2 * (precision * recall) / (precision + recall + 1e-10)
+            return 2 * true_positives / denominator
 
     async def _ascore(self, row: t.Dict, callbacks: Callbacks) -> float:
         return await self._multi_turn_ascore(MultiTurnSample(**row), callbacks)
