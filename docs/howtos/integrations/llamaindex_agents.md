@@ -64,15 +64,18 @@ from llama_index.core.agent.workflow import (
     ToolCall as LlamaToolCall,
     ToolCallResult,
 )
+from llama_index.core.workflow import StopEvent
 
 handler = agent.run(user_msg="Send a message to jhon asking for a meeting")
 
 events = []
 
 async for ev in handler.stream_events():
-    if isinstance(ev, (AgentInput, AgentOutput, LlamaToolCall, ToolCallResult)):
+    if isinstance(
+        ev, (AgentInput, AgentOutput, LlamaToolCall, ToolCallResult, StopEvent)
+    ):
         events.append(ev)
-    elif isinstance(ev, AgentStream):
+    if isinstance(ev, AgentStream):
         print(f"{ev.delta}", end="", flush=True)
     elif isinstance(ev, ToolCallResult):
         print(
@@ -85,6 +88,11 @@ Output:
 ```
 I have successfully sent a message to Jhon asking for a meeting.
 ```
+
+Keep the `StopEvent` when several tools can return an answer directly. Parallel
+tools can finish in a different order than their results appear in the stream.
+The converter uses the workflow's final answer when available. If the trace ends
+with tool results alone, it uses the first successful direct result in stream order.
 
 ```python
 from ragas.integrations.llama_index import convert_to_ragas_messages
