@@ -1,4 +1,21 @@
+from datetime import date
+
+import pytest
+
 from ragas.testset.graph import KnowledgeGraph, Node, NodeType, Relationship
+
+
+def test_failed_save_preserves_previous_graph(tmp_path):
+    path = tmp_path / "graph.json"
+    graph = KnowledgeGraph(nodes=[Node(properties={"page_content": "First"})])
+    graph.save(path)
+    previous = path.read_bytes()
+
+    graph.add(Node(properties={"document_metadata": {"published": date(2025, 1, 1)}}))
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        graph.save(path)
+
+    assert path.read_bytes() == previous
 
 
 def test_knowledge_graph_save_with_problematic_chars(tmp_path):
