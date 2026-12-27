@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import typing as t
 from unittest.mock import MagicMock, patch
 
@@ -235,3 +237,119 @@ class TestLangchainLLMWrapperBypassN:
             assert mock_llm._n_passed is None
             # Result should still have 3 generations
             assert len(result.generations[0]) == 3
+
+
+def _fake_openai_response(httpx, body, content):
+    """Build a chat completion with as many choices as the request asked for."""
+    return httpx.Response(
+        200,
+        json={
+            "id": "x",
+            "object": "chat.completion",
+            "created": 0,
+            "model": body["model"],
+            "choices": [
+                {
+                    "index": i,
+                    "message": {"role": "assistant", "content": content},
+                    "finish_reason": "stop",
+                }
+                for i in range(body.get("n") or 1)
+            ],
+            "usage": {
+                "prompt_tokens": 1,
+                "completion_tokens": 1,
+                "total_tokens": 2,
+            },
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_concurrent_agenerate_text_sends_each_calls_own_n():
+    """Each concurrent call's request must carry the n that call asked for.
+
+    evaluate() runs many calls at once on one LangchainLLMWrapper. Setting n
+    on the shared LangChain model let one call's n end up in another call's
+    request (e.g. answer_relevancy asking for 3 questions but getting 1).
+    """
+    httpx = pytest.importorskip("httpx")
+    from langchain_core.prompt_values import StringPromptValue
+    from langchain_openai import ChatOpenAI
+
+    sent = {}
+
+    def fake_openai(request):
+        body = json.loads(request.content)
+        sent[body["messages"][0]["content"]] = body.get("n") or 1
+        return _fake_openai_response(httpx, body, "ok")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake_openai)) as http:
+        chat = ChatOpenAI(
+            model="gpt-4o-mini",
+            api_key="sk-test",
+            n=2,
+            max_retries=0,
+            http_async_client=http,
+        )
+        wrapper = LangchainLLMWrapper(chat)
+        many, one = await asyncio.gather(
+            wrapper.agenerate_text(StringPromptValue(text="many"), n=3),
+            wrapper.agenerate_text(StringPromptValue(text="one"), n=1),
+        )
+
+    assert sent == {"many": 3, "one": 1}
+    assert len(many.generations[0]) == 3
+    assert len(one.generations[0]) == 1
+    # the user's own model object keeps the n it was created with
+    assert chat.n == 2
+
+
+@pytest.mark.asyncio
+async def test_concurrent_metrics_sharing_a_wrapper_send_their_own_n():
+    """Two metrics scored at the same time must each request their own n.
+
+    This is the evaluate() case from #3163: ResponseRelevancy asks for 3
+    generations and AspectCritic for 1, on the same LangchainLLMWrapper.
+    """
+    httpx = pytest.importorskip("httpx")
+    from langchain_core.embeddings import DeterministicFakeEmbedding
+    from langchain_openai import ChatOpenAI
+
+    from ragas.dataset_schema import SingleTurnSample
+    from ragas.metrics._answer_relevance import ResponseRelevancy
+    from ragas.metrics._aspect_critic import AspectCritic
+
+    sent = {"relevancy": [], "critic": []}
+
+    def fake_openai(request):
+        body = json.loads(request.content)
+        if "CRITIC-MARKER" in json.dumps(body["messages"]):
+            metric, reply = "critic", {"reason": "r", "verdict": 1}
+        else:
+            metric, reply = "relevancy", {"question": "q", "noncommittal": 0}
+        sent[metric].append(body.get("n") or 1)
+        return _fake_openai_response(httpx, body, json.dumps(reply))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fake_openai)) as http:
+        wrapper = LangchainLLMWrapper(
+            ChatOpenAI(
+                model="gpt-4o-mini",
+                api_key="sk-test",
+                max_retries=0,
+                http_async_client=http,
+            )
+        )
+        relevancy = ResponseRelevancy(
+            llm=wrapper, embeddings=DeterministicFakeEmbedding(size=8), strictness=3
+        )
+        critic = AspectCritic(name="critic", definition="CRITIC-MARKER", llm=wrapper)
+        samples = [
+            SingleTurnSample(user_input=f"question {i}", response=f"answer {i}")
+            for i in range(5)
+        ]
+        await asyncio.gather(
+            *(m.single_turn_ascore(s) for s in samples for m in (relevancy, critic))
+        )
+
+    assert sent == {"relevancy": [3] * 5, "critic": [1] * 5}
