@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 
 from ragas.testset.graph import KnowledgeGraph, Node, NodeType, Relationship
@@ -243,6 +245,27 @@ class TestFindIndirectClusters:
     def test_with_cycle(self, simple_graph):
         # above test_with_depth_limit uses simple_graph which already has cycles
         pass
+
+    @pytest.mark.parametrize("bidirectional", [True, False])
+    def test_reverse_path_within_cluster(self, bidirectional):
+        a, b, c, d = [Node(id=UUID(int=i)) for i in range(10, 14)]
+        graph = KnowledgeGraph(
+            nodes=[a, b, c, d],
+            relationships=[
+                Relationship(source=b, target=a, type="link"),
+                Relationship(
+                    source=a, target=c, type="link", bidirectional=bidirectional
+                ),
+                Relationship(source=a, target=d, type="link"),
+                Relationship(source=c, target=b, type="link"),
+                Relationship(source=d, target=b, type="link"),
+            ],
+        )
+
+        # C -> A -> D is possible only when the A -> C edge can be reversed.
+        clusters = graph.find_indirect_clusters(depth_limit=2)
+        assert {a, b, d} in clusters
+        assert ({a, c, d} in clusters) == bidirectional
 
     def test_bidirectional(self):
         """Test that bidirectional relationships are handled correctly.
