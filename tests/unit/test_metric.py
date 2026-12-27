@@ -338,3 +338,56 @@ def test_metric_prompt_conversion():
 
     # After __post_init__, prompt should be converted to Prompt object
     assert hasattr(metric.prompt, "format")
+
+
+@pytest.mark.asyncio
+async def test_simple_criteria_forwards_reference_contexts():
+    """Regression test: SimpleCriteriaScore._ascore forwards reference_contexts to prompt input."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from ragas.llms import BaseRagasLLM
+    from ragas.metrics._simple_criteria import SimpleCriteriaOutput
+
+    mock_llm = MagicMock(spec=BaseRagasLLM)
+    captured_inputs = []
+
+    async def fake_generate(data, llm, callbacks):
+        captured_inputs.append(data)
+        return SimpleCriteriaOutput(reason="grounded", score=4)
+
+    metric = SimpleCriteriaScore(
+        name="criteria_with_ref_ctx",
+        definition="Check whether the response matches reference contexts.",
+        llm=mock_llm,
+    )
+    metric.single_turn_prompt.generate = AsyncMock(side_effect=fake_generate)
+
+    sample = SingleTurnSample(
+        user_input="What is Ragas?",
+        response="Ragas is an LLM evaluation framework.",
+        retrieved_contexts=["Retrieved snippet"],
+        reference="Ragas evaluates LLM applications.",
+        reference_contexts=["Reference context A", "Reference context B"],
+    )
+    score = await metric.single_turn_ascore(sample)
+    assert score == 4
+    assert len(captured_inputs) == 1
+    assert captured_inputs[0].user_input == "What is Ragas?"
+    assert captured_inputs[0].response == "Ragas is an LLM evaluation framework."
+    assert captured_inputs[0].retrieved_contexts == ["Retrieved snippet"]
+    assert captured_inputs[0].reference == "Ragas evaluates LLM applications."
+    assert captured_inputs[0].reference_contexts == [
+        "Reference context A",
+        "Reference context B",
+    ]
+
+    # Backward compatibility: None and empty list
+    await metric.single_turn_ascore(
+        SingleTurnSample(user_input="Q", response="A", reference_contexts=None)
+    )
+    assert captured_inputs[1].reference_contexts is None
+
+    await metric.single_turn_ascore(
+        SingleTurnSample(user_input="Q", response="A", reference_contexts=[])
+    )
+    assert captured_inputs[2].reference_contexts == []
