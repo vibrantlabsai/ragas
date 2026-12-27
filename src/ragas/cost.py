@@ -181,6 +181,9 @@ class CostCallbackHandler(BaseCallbackHandler):
                 "No cost table or cost per token provided. Please provide a cost table if using multiple models or cost per token if using a single model"
             )
 
+        if not self.usage_data:
+            return 0.0
+
         # sum up everything
         first_usage = self.usage_data[0]
         total_table: t.Dict[str, TokenUsage] = {first_usage.model: first_usage}
@@ -202,9 +205,12 @@ class CostCallbackHandler(BaseCallbackHandler):
                 return total_table[model_name].cost(cpit, cpot)
             # else use the cost_per_token vals
             else:
+                if cost_per_input_token is None:
+                    raise ValueError(
+                        "cost_per_input_token must be provided when per_model_costs is empty"
+                    )
                 if cost_per_output_token is None:
                     cost_per_output_token = cost_per_input_token
-                assert cost_per_input_token is not None
                 return total_table[model_name].cost(
                     cost_per_input_token, cost_per_output_token
                 )
@@ -220,6 +226,9 @@ class CostCallbackHandler(BaseCallbackHandler):
         """
         Return the sum of tokens used by the callback handler
         """
+        if not self.usage_data:
+            return TokenUsage(input_tokens=0, output_tokens=0)
+
         first_usage = self.usage_data[0]
         total_table: t.Dict[str, TokenUsage] = {first_usage.model: first_usage}
         for usage in self.usage_data[1:]:

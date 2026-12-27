@@ -229,3 +229,20 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def test_cost_callback_handler_empty_usage():
+    cost_cb = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+
+    assert cost_cb.total_tokens() == TokenUsage(input_tokens=0, output_tokens=0)
+    assert cost_cb.total_cost(0.1) == 0.0
+    with pytest.raises(ValueError):
+        cost_cb.total_cost()
+
+
+def test_cost_callback_handler_missing_input_cost_raises_value_error():
+    cost_cb = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+    cost_cb.on_llm_end(openai_llm_result)
+
+    with pytest.raises(ValueError, match="cost_per_input_token"):
+        cost_cb.total_cost(cost_per_output_token=0.1)
