@@ -162,3 +162,45 @@ class TestToolCallAccuracyCollections:
             )
         # Sequences don't align (different lengths), so score is 0
         assert result.value == 0.0
+
+    @pytest.mark.asyncio
+    async def test_repeated_calls_match_by_argument_score(self):
+        berlin = ToolCall(name="forecast", args={"city": "Berlin", "days": 1})
+        paris = ToolCall(name="forecast", args={"city": "Paris", "days": 2})
+        athens = ToolCall(name="forecast", args={"city": "Athens", "days": 2})
+        references = [berlin, paris]
+        metric = ToolCallAccuracy(strict_order=False)
+
+        for calls in ([athens, berlin], [berlin, athens]):
+            messages = [AIMessage(content="", tool_calls=calls)]
+            result = await metric.ascore(messages, references)
+            assert result.value == 0.75
+
+        strict = ToolCallAccuracy()
+        messages = [AIMessage(content="", tool_calls=[athens, berlin])]
+        assert (await strict.ascore(messages, references)).value == 0.0
+
+    @pytest.mark.asyncio
+    async def test_flexible_matching_uses_each_prediction_once(self):
+        search = ToolCall(name="search", args={"query": "python"})
+        other = ToolCall(name="search", args={"query": "rust"})
+        save = ToolCall(name="save", args={"query": "python"})
+        messages = [AIMessage(content="", tool_calls=[save, search, other])]
+        metric = ToolCallAccuracy(strict_order=False)
+        result = await metric.ascore(messages, [search, search, save])
+        assert result.value == pytest.approx(2 / 3)
+        # An argument match cannot compensate for a different tool count.
+        mismatch = await metric.ascore(messages, [search, save, save])
+        assert mismatch.value == 0.0
+
+    @pytest.mark.asyncio
+    async def test_flexible_matching_optimizes_the_whole_group(self):
+        # Only the Chinese call can take the generic slot without losing a language match.
+        any_language = ToolCall(name="search", args={"keyword": "code"})
+        english = ToolCall(name="search", args={"keyword": "code", "lang": "en"})
+        french = ToolCall(name="search", args={"keyword": "code", "lang": "fr"})
+        chinese = ToolCall(name="search", args={"keyword": "code", "lang": "zh"})
+        messages = [AIMessage(content="", tool_calls=[english, french, chinese])]
+        metric = ToolCallAccuracy(strict_order=False)
+        result = await metric.ascore(messages, [any_language, english, french])
+        assert result.value == 1.0
