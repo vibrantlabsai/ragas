@@ -287,15 +287,16 @@ def test_orphaned_content_event(caplog):
     assert len(messages) == 0
 
 
-def test_tool_call_argument_parsing_error(caplog):
-    """Test handling of invalid JSON in tool arguments."""
+@pytest.mark.parametrize("arguments", ["{invalid json", "null", "[1, 2]", '"hello"'])
+def test_tool_call_argument_parsing_error(arguments):
+    """Keep raw arguments when a tool call does not contain a JSON object."""
     from ragas.integrations.ag_ui import convert_to_ragas_messages
 
     events = [
         TextMessageStartEvent(message_id="msg-1", role="assistant"),
         TextMessageContentEvent(message_id="msg-1", delta="Using tool"),
         ToolCallStartEvent(tool_call_id="tc-1", tool_call_name="broken_tool"),
-        ToolCallArgsEvent(tool_call_id="tc-1", delta="{invalid json"),
+        ToolCallArgsEvent(tool_call_id="tc-1", delta=arguments),
         ToolCallEndEvent(tool_call_id="tc-1"),
         TextMessageEndEvent(message_id="msg-1"),  # Message ends AFTER tool call
     ]
@@ -308,9 +309,7 @@ def test_tool_call_argument_parsing_error(caplog):
     assert messages[0].tool_calls is not None
     assert len(messages[0].tool_calls) == 1
     assert messages[0].tool_calls[0].name == "broken_tool"
-    # Invalid JSON should be stored in raw_args
-    assert "raw_args" in messages[0].tool_calls[0].args
-    assert messages[0].tool_calls[0].args["raw_args"] == "{invalid json"
+    assert messages[0].tool_calls[0].args == {"raw_args": arguments}
 
 
 def test_tool_call_result_retroactive_attachment():
@@ -520,14 +519,16 @@ def test_text_message_chunk():
     assert messages[0].content == "Complete message"
 
 
-def test_tool_call_chunk():
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [('{"query": "test"}', {"query": "test"}), ("false", {"raw_args": "false"})],
+)
+def test_tool_call_chunk(delta, expected):
     """Test TOOL_CALL_CHUNK event handling."""
     from ragas.integrations.ag_ui import convert_to_ragas_messages
 
     events = [
-        ToolCallChunkEvent(
-            tool_call_id="tc-1", tool_call_name="search", delta='{"query": "test"}'
-        ),
+        ToolCallChunkEvent(tool_call_id="tc-1", tool_call_name="search", delta=delta),
         TextMessageStartEvent(message_id="msg-1", role="assistant"),
         TextMessageContentEvent(message_id="msg-1", delta="Done"),
         TextMessageEndEvent(message_id="msg-1"),
@@ -540,7 +541,7 @@ def test_tool_call_chunk():
     assert messages[0].tool_calls is not None
     assert len(messages[0].tool_calls) == 1
     assert messages[0].tool_calls[0].name == "search"
-    assert messages[0].tool_calls[0].args == {"query": "test"}
+    assert messages[0].tool_calls[0].args == expected
 
 
 def test_tool_call_chunk_with_dict_delta():
