@@ -170,17 +170,19 @@ class SimpleCriteriaScore(MetricWithLLM, SingleTurnMetric, MultiTurnMetric):
     async def _ascore(self, row: t.Dict, callbacks: Callbacks) -> float:
         assert self.llm is not None, "set LLM before use"
 
-        user_input, response, retrieved_contexts, reference = (
+        user_input, response, retrieved_contexts, reference, reference_contexts = (
             row.get("user_input"),
             row.get("response"),
             row.get("retrieved_contexts"),
             row.get("reference"),
+            row.get("reference_contexts"),
         )
 
         prompt_input = SingleTurnSimpleCriteriaInput(
             user_input=user_input,
             response=response,
             retrieved_contexts=retrieved_contexts,
+            reference_contexts=reference_contexts,
             reference=reference,
         )
 
