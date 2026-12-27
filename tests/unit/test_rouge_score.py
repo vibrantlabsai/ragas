@@ -130,6 +130,7 @@ def test_different_emoji_do_not_match(score_type):
         ("\u2764\ufe0f\u200d\U0001f525 hot", ["hot"]),  # emoji joined with a ZWJ
         ("a \u25cc\u0301 b", ["a", "b"]),  # accent on a symbol
         ("\u845b\U000e0100\u57ce", ["\u845b", "\u57ce"]),  # Han + variation selector
+        ("\u30c8\u309a\u30c8a", ["\u30c8\u309a", "\u30c8", "a"]),  # Ainu kana
     ],
 )
 def test_marks_without_a_letter_are_not_words(text, expected):

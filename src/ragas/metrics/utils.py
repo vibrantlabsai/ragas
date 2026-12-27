@@ -68,6 +68,7 @@ class UnicodeRougeTokenizer:
     def tokenize(self, text: str) -> t.List[str]:
         tokens: t.List[str] = []
         word: t.List[str] = []
+        after_cjk = False
 
         def flush():
             if word:
@@ -83,15 +84,16 @@ class UnicodeRougeTokenizer:
                 # Combining marks and ZWNJ/ZWJ (which shape how letters join in Persian and
                 # Indic scripts) belong to the word they follow; after a symbol they are
                 # part of an emoji, not a word
-                if word:
+                if word and not (after_cjk and ch in _JOINERS):
                     word.append(ch)
             elif category[0] not in "LN":
                 flush()
-            elif _is_cjk_char(ch):
-                flush()
-                tokens.append(ch)
             else:
+                is_cjk = _is_cjk_char(ch)
+                if is_cjk or after_cjk:
+                    flush()
                 word.append(ch)
+                after_cjk = is_cjk
         flush()
 
         if self._stemmer:
