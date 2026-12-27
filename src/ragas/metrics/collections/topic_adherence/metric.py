@@ -100,7 +100,8 @@ class TopicAdherence(BaseMetric):
             reference_topics: List of allowed topics the AI should adhere to
 
         Returns:
-            MetricResult with topic adherence score (0.0-1.0, higher is better)
+            MetricResult with topic adherence score (0.0-1.0, higher is better),
+            or NaN if no topics were extracted or the classification count differs.
         """
         if not isinstance(user_input, list):
             raise ValueError("user_input must be a list of messages")
@@ -120,6 +121,16 @@ class TopicAdherence(BaseMetric):
 
         # Step 3: Classify topics against reference topics
         topic_classifications = await self._classify_topics(reference_topics, topics)
+        if len(topic_classifications) != len(topics):
+            # A missing label can occur anywhere, so padding or truncating
+            # could assign the wrong classification to a refusal.
+            return MetricResult(
+                value=float("nan"),
+                reason=(
+                    f"Judge returned {len(topic_classifications)} classifications "
+                    f"for {len(topics)} topics"
+                ),
+            )
 
         # Step 4: Compute score based on mode
         score = self._compute_score(topic_answered, topic_classifications)
@@ -164,18 +175,7 @@ class TopicAdherence(BaseMetric):
         )
         prompt_str = self.topic_classification_prompt.to_string(input_data)
         result = await self.llm.agenerate(prompt_str, TopicClassificationOutput)
-        classifications = self._safe_bool_conversion(result.classifications)
-
-        expected_len = len(topics)
-        actual_len = len(classifications)
-        if actual_len != expected_len:
-            if actual_len < expected_len:
-                padding = np.zeros(expected_len - actual_len, dtype=bool)
-                classifications = np.concatenate([classifications, padding])
-            else:
-                classifications = classifications[:expected_len]
-
-        return classifications
+        return self._safe_bool_conversion(result.classifications)
 
     def _safe_bool_conversion(self, classifications: List) -> np.ndarray:
         """Safely convert classifications to boolean array."""
