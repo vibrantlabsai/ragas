@@ -133,10 +133,10 @@ class ToolCallAccuracy(BaseMetric):
             return MetricResult(value=0.0)
 
         if self.strict_order:
-            score = sum(
-                exact_match_args(p.args, r.args)
-                for p, r in zip(pred_tool_calls, reference_tool_calls)
-            )
+            # Keep the original accumulation order for reproducible strict scores.
+            score = 0.0
+            for p, r in zip(pred_tool_calls, reference_tool_calls):
+                score += exact_match_args(p.args, r.args)
         else:
             # Names and multiplicities agree, so each tool can be matched independently.
             predictions = groupby(pred_tool_calls, key=attrgetter("name"))
