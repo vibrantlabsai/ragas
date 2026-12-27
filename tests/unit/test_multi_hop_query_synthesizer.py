@@ -125,3 +125,35 @@ async def test_generate_scenarios(fake_llm):
             f"Expected {n} or {n + 1} scenarios, got {len(scenarios)}"
         )
         _assert_scenario_properties(scenarios, personas)
+
+
+def test_sample_covers_personas_and_query_variants_before_repeating(
+    fake_llm, monkeypatch
+):
+    from ragas.testset.synthesizers.multi_hop import base
+
+    monkeypatch.setattr(base.random, "shuffle", lambda items: None)
+    synthesizer = MultiHopAbstractQuerySynthesizer(llm=fake_llm)
+    personas = [
+        Persona(name=name, role_description=name) for name in ("Analyst", "Auditor")
+    ]
+    data = [
+        {
+            "combination": [theme],
+            "personas": personas,
+            "nodes": [],
+            "styles": list(QueryStyle),
+            "lengths": list(QueryLength),
+        }
+        for theme in ("Sales", "Costs")
+    ]
+    first = synthesizer.sample_diverse_combinations(data, 4)
+    assert len({(tuple(s.combinations), s.persona.name) for s in first}) == 4
+    assert len({s.style for s in first}) == 4
+    assert len({s.length for s in first}) == 3
+
+    complete = synthesizer.sample_diverse_combinations(data, 100)
+    keys = {
+        (tuple(s.combinations), s.persona.name, s.style, s.length) for s in complete
+    }
+    assert len(keys) == len(complete) == 4 * len(QueryStyle) * len(QueryLength)
