@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import typing as t
+from collections import Counter
 
 from ragas.dataset_schema import EvaluationDataset, EvaluationResult, SingleTurnSample
 from ragas.embeddings import LlamaIndexEmbeddingsWrapper
@@ -119,7 +120,7 @@ def evaluate(
 
 def convert_to_ragas_messages(events: t.List[Event]) -> t.List[Message]:
     """
-    Convert a sequence of LlamIndex agent events into Ragas message objects.
+    Convert a sequence of LlamaIndex agent events into Ragas message objects.
 
     This function processes a list of `Event` objects (e.g., `AgentInput`, `AgentOutput`,
     and `ToolCallResult`) and converts them into a list of `Message` objects (`HumanMessage`,
@@ -130,75 +131,135 @@ def convert_to_ragas_messages(events: t.List[Event]) -> t.List[Message]:
     events : List[Event]
         A list of agent events that represent a conversation trace. These can include
         user inputs (`AgentInput`), model outputs (`AgentOutput`), and tool responses
-        (`ToolCallResult`).
+        (`ToolCallResult`). Include the `StopEvent` to identify which of several
+        direct results the workflow returned. Without it, the first successful
+        direct result in the stream is used.
 
     Returns
     -------
     List[Message]
         A list of Ragas `Message` objects corresponding to the structured conversation.
-        Tool calls are de-duplicated using their tool ID to avoid repeated entries.
+        Calls repeated in a final output are counted only once. A direct answer
+        follows the other results from its step. Errors and handoffs remain tool
+        messages.
     """
     try:
         from llama_index.core.agent.workflow import (
             AgentInput,
             AgentOutput,
+            ToolCall as LlamaToolCall,
             ToolCallResult,
         )
         from llama_index.core.base.llms.types import MessageRole, TextBlock
+        from llama_index.core.workflow import StopEvent
     except ImportError:
         raise ImportError(
             "Please install the llama_index package to use this function."
         )
-    ragas_messages = []
-    tool_call_ids = set()
+    ragas_messages: t.List[Message] = []
+    seen_ids: t.Set[str] = set()
+    output: t.Optional[AgentOutput] = None
+    results: t.List[ToolCallResult] = []
+    call_started = False
 
-    for event in events:
-        if isinstance(event, AgentInput):
-            last_chat_message = event.input[-1]
+    def direct_answer(
+        next_event: t.Optional[Event],
+    ) -> t.Tuple[t.Optional[ToolCallResult], t.Optional[str]]:
+        """Identify the result used verbatim, if any, and the final answer."""
+        candidates = [
+            r for r in results if r.return_direct and not r.tool_output.is_error
+        ]
+        direct = [r for r in candidates if r.tool_name != "handoff"]
+        if not direct:
+            return None, None
 
-            content = ""
-            if last_chat_message.blocks:
-                content = "\n".join(
-                    str(block.text)
-                    for block in last_chat_message.blocks
-                    if isinstance(block, TextBlock)
-                )
+        # Parallel tools may be collected in a different order than they
+        # streamed. Finalization can also change the text (e.g. ReActAgent).
+        if isinstance(next_event, StopEvent) and isinstance(
+            next_event.result, AgentOutput
+        ):
+            answer = next_event.result.response.content
+            source = next((r for r in direct if r.tool_output.content == answer), None)
+            return source, answer
 
-            if last_chat_message.role == MessageRole.USER:
-                if ragas_messages and isinstance(ragas_messages[-1], ToolMessage):
-                    continue
-                ragas_messages.append(HumanMessage(content=content))
+        if candidates[0].tool_name == "handoff" or (
+            isinstance(next_event, (AgentInput, AgentOutput))
+            and len(candidates) != len(direct)
+        ):
+            return None, None
+        return direct[0], direct[0].tool_output.content
 
-        elif isinstance(event, AgentOutput):
+    def append_step(next_event: t.Optional[Event] = None) -> None:
+        # A final AgentOutput can repeat calls from earlier steps. Once a
+        # tool starts, keep the whole step, including reused or empty IDs
+        # whose results may not have arrived yet.
+        returned = Counter(result.tool_id for result in results)
+        calls = []
+        if output is not None:
+            calls = [
+                call
+                for call in getattr(output, "tool_calls", [])
+                if not isinstance(call, ToolCallResult)
+                and (call_started or results or call.tool_id not in seen_ids)
+            ]
+            seen_ids.update(call.tool_id for call in calls)
             content = "\n".join(
                 str(block.text)
-                for block in event.response.blocks
+                for block in output.response.blocks
                 if isinstance(block, TextBlock)
             )
-            ragas_tool_calls = None
-
-            if hasattr(event, "tool_calls"):
-                raw_tool_calls = event.tool_calls
-                ragas_tool_calls = []
-                for tc in raw_tool_calls:
-                    if tc.tool_id not in tool_call_ids:
-                        tool_call_ids.add(tc.tool_id)
-                        ragas_tool_calls.append(
-                            ToolCall(
-                                name=tc.tool_name,
-                                args=tc.tool_kwargs,
-                            )
-                        )
             ragas_messages.append(
                 AIMessage(
                     content=content,
-                    tool_calls=ragas_tool_calls if ragas_tool_calls else None,
+                    tool_calls=[
+                        ToolCall(name=call.tool_name, args=call.tool_kwargs)
+                        for call in calls
+                    ]
+                    or None,
                 )
             )
-        elif isinstance(event, ToolCallResult):
-            if event.return_direct:
-                ragas_messages.append(AIMessage(content=event.tool_output.content))
-            else:
-                ragas_messages.append(ToolMessage(content=event.tool_output.content))
 
+        # A partial trace still contains evidence, but no final answer.
+        source, answer = None, None
+        if results and returned == Counter(call.tool_id for call in calls):
+            source, answer = direct_answer(next_event)
+
+        for result in results:
+            if result is not source:
+                ragas_messages.append(ToolMessage(content=result.tool_output.content))
+        if answer is not None:
+            ragas_messages.append(AIMessage(content=answer))
+
+    for event in events:
+        if isinstance(event, LlamaToolCall):
+            call_started = True
+            continue
+        if isinstance(event, ToolCallResult):
+            results.append(event)
+            continue
+        if not isinstance(event, (AgentInput, AgentOutput, StopEvent)):
+            continue
+
+        append_step(event)
+        call_started = False
+        results.clear()
+        if isinstance(event, AgentOutput):
+            output = event
+            continue
+
+        output = None
+        if isinstance(event, StopEvent):
+            continue
+        last_chat_message = event.input[-1]
+        if last_chat_message.role == MessageRole.USER:
+            if ragas_messages and isinstance(ragas_messages[-1], ToolMessage):
+                continue
+            content = "\n".join(
+                str(block.text)
+                for block in last_chat_message.blocks or []
+                if isinstance(block, TextBlock)
+            )
+            ragas_messages.append(HumanMessage(content=content))
+
+    append_step()
     return ragas_messages
