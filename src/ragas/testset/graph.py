@@ -200,8 +200,9 @@ class KnowledgeGraph:
             "nodes": [node.model_dump() for node in self.nodes],
             "relationships": [rel.model_dump() for rel in self.relationships],
         }
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, cls=UUIDEncoder, indent=2, ensure_ascii=False)
+        # Serialize before opening the file so a bad property can't truncate a saved graph.
+        content = json.dumps(data, cls=UUIDEncoder, indent=2, ensure_ascii=False)
+        path.write_text(content, encoding="utf-8")
 
     @classmethod
     def load(cls, path: t.Union[str, Path]) -> "KnowledgeGraph":
