@@ -314,9 +314,12 @@ class KnowledgeGraph:
 
             # NOTE: the upstream sknetwork Dataset has some issues with type hints,
             # so we use type: ignore to bypass them.
-            # Use hex representation to ensure proper UUID strings for clustering
+            # Prefix the hex labels so sknetwork doesn't parse digit-only UUIDs as indices.
             graph: SKDataset = from_edge_list(  # type: ignore
-                [(rel.source.id.hex, rel.target.id.hex) for rel in relationships],
+                [
+                    (f"urn:uuid:{rel.source.id.hex}", f"urn:uuid:{rel.target.id.hex}")
+                    for rel in relationships
+                ],
                 directed=True,
             )
 
@@ -326,9 +329,8 @@ class KnowledgeGraph:
 
             # Group nodes by cluster
             clusters: defaultdict[int, set[uuid.UUID]] = defaultdict(set)
-            for label, node_id_hex in zip(cluster_labels, graph["names"]):
-                # node_id_hex is the hex string representation of the UUID
-                clusters[int(label)].add(uuid.UUID(hex=node_id_hex))
+            for label, node_urn in zip(cluster_labels, graph["names"]):
+                clusters[int(label)].add(uuid.UUID(node_urn))
 
             return dict(clusters)
 
