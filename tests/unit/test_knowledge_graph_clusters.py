@@ -421,6 +421,20 @@ def assert_n_clusters_with_varying_params(
             )
 
 
+def test_find_indirect_clusters_with_numeric_uuid_labels():
+    a, b, c = [Node(id=uuid.UUID(int=i)) for i in range(1, 4)]
+    graph = KnowledgeGraph(
+        nodes=[a, b, c],
+        relationships=[
+            Relationship(source=a, target=b, type="link"),
+            Relationship(source=b, target=c, type="link"),
+            Relationship(source=c, target=a, type="link"),
+        ],
+    )
+
+    assert {a, b, c} in graph.find_indirect_clusters()
+
+
 def test_find_indirect_clusters_with_document_and_children():
     """Test find_indirect_clusters for a document (A) and its child nodes (B, C, D, E)."""
     nodes, relationships = create_document_and_child_nodes()
