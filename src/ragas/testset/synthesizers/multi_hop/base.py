@@ -95,54 +95,50 @@ class MultiHopQuerySynthesizer(BaseSynthesizer[Scenario]):
         if num_samples < 1:
             raise ValueError("number of samples to generate should be greater than 0")
 
-        selected_samples = []
-        combination_persona_count = defaultdict(set)
-        style_count = defaultdict(int)
-        length_count = defaultdict(int)
-
-        all_possible_samples = []
-
+        # Shuffle within each group to break ties, then draw one scenario per
+        # (combination, persona) per round before reusing any group.
+        groups = defaultdict(list)
         for entry in data:
             combination = tuple(entry["combination"])
-            nodes = entry["nodes"]
-
             for persona in entry["personas"]:
                 for style in entry["styles"]:
                     for length in entry["lengths"]:
-                        all_possible_samples.append(
+                        groups[combination, persona.name].append(
                             {
                                 "combination": combination,
                                 "persona": persona,
-                                "nodes": nodes,
+                                "nodes": entry["nodes"],
                                 "style": style,
                                 "length": length,
                             }
                         )
 
-        random.shuffle(all_possible_samples)
+        active = list(groups.values())
+        random.shuffle(active)
+        for group in active:
+            random.shuffle(group)
 
-        for sample in all_possible_samples:
-            if len(selected_samples) >= num_samples:
-                break
+        selected = []
+        style_count = defaultdict(int)
+        length_count = defaultdict(int)
 
-            combination = sample["combination"]
-            persona = sample["persona"]
-            style = sample["style"]
-            length = sample["length"]
+        def usage(sample):
+            return style_count[sample["style"]] + length_count[sample["length"]]
 
-            if persona.name not in combination_persona_count[combination]:
-                selected_samples.append(sample)
-                combination_persona_count[combination].add(persona.name)
-
-            elif style_count[style] < max(style_count.values(), default=0) + 1:
-                selected_samples.append(sample)
-                style_count[style] += 1
-
-            elif length_count[length] < max(length_count.values(), default=0) + 1:
-                selected_samples.append(sample)
-                length_count[length] += 1
-
-        return [self.convert_to_scenario(sample) for sample in selected_samples]
+        while active:
+            remaining = []
+            for group in active:
+                sample = min(group, key=usage)
+                group.remove(sample)
+                style_count[sample["style"]] += 1
+                length_count[sample["length"]] += 1
+                selected.append(self.convert_to_scenario(sample))
+                if len(selected) == num_samples:
+                    return selected
+                if group:
+                    remaining.append(group)
+            active = remaining
+        return selected
 
     def convert_to_scenario(self, data: t.Dict[str, t.Any]) -> MultiHopScenario:
         return MultiHopScenario(
