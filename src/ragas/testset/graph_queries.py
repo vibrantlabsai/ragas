@@ -3,6 +3,37 @@ import typing as t
 from ragas.testset.graph import KnowledgeGraph, Node
 
 
+def _hierarchy_nodes(
+    node: Node, graph: KnowledgeGraph, level: int, *, parents: bool
+) -> t.List[Node]:
+    if level < 1:
+        return []
+    neighbors: t.Dict[Node, t.List[Node]] = {}
+    for rel in graph.relationships:
+        if rel.type == "child":
+            start, end = (
+                (rel.target, rel.source) if parents else (rel.source, rel.target)
+            )
+            neighbors.setdefault(start, []).append(end)
+
+    # Visit the shortest path first so shared nodes retain the full depth budget.
+    seen = {node}
+    frontier = [node]
+    result = []
+    for _ in range(level):
+        next_level = []
+        for current in frontier:
+            for neighbor in neighbors.get(current, []):
+                if neighbor not in seen:
+                    seen.add(neighbor)
+                    next_level.append(neighbor)
+        if not next_level:
+            break
+        result.extend(next_level)
+        frontier = next_level
+    return result
+
+
 def get_child_nodes(node: Node, graph: KnowledgeGraph, level: int = 1) -> t.List[Node]:
     """
     Get the child nodes of a given node up to a specified level.
@@ -21,21 +52,7 @@ def get_child_nodes(node: Node, graph: KnowledgeGraph, level: int = 1) -> t.List
     List[Node]
         The list of child nodes up to the specified level.
     """
-    children = []
-
-    # Helper function to perform depth-limited search for child nodes
-    def dfs(current_node: Node, current_level: int):
-        if current_level > level:
-            return
-        for rel in graph.relationships:
-            if rel.source == current_node and rel.type == "child":
-                children.append(rel.target)
-                dfs(rel.target, current_level + 1)
-
-    # Start DFS from the initial node at level 0
-    dfs(node, 1)
-
-    return children
+    return _hierarchy_nodes(node, graph, level, parents=False)
 
 
 def get_parent_nodes(node: Node, graph: KnowledgeGraph, level: int = 1) -> t.List[Node]:
@@ -56,18 +73,4 @@ def get_parent_nodes(node: Node, graph: KnowledgeGraph, level: int = 1) -> t.Lis
     List[Node]
         The list of parent nodes up to the specified level.
     """
-    parents = []
-
-    # Helper function to perform depth-limited search for parent nodes
-    def dfs(current_node: Node, current_level: int):
-        if current_level > level:
-            return
-        for rel in graph.relationships:
-            if rel.target == current_node and rel.type == "child":
-                parents.append(rel.source)
-                dfs(rel.source, current_level + 1)
-
-    # Start DFS from the initial node at level 0
-    dfs(node, 1)
-
-    return parents
+    return _hierarchy_nodes(node, graph, level, parents=True)
