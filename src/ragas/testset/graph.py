@@ -346,6 +346,10 @@ class KnowledgeGraph:
             for rel in relationships:
                 if rel.source.id in nodes and rel.target.id in nodes:
                     graph.add_edge(rel.source.id, rel.target.id, relationship_obj=rel)
+                    if rel.bidirectional:
+                        graph.add_edge(
+                            rel.target.id, rel.source.id, relationship_obj=rel
+                        )
             return graph
 
         def max_simple_paths(n: int, k: int = depth_limit) -> int:
