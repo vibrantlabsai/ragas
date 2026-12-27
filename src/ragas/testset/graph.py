@@ -348,14 +348,17 @@ class KnowledgeGraph:
                     graph.add_edge(rel.source.id, rel.target.id, relationship_obj=rel)
             return graph
 
-        def max_simple_paths(n: int, k: int = depth_limit) -> int:
-            """Estimate the number of paths up to depth_limit that would exist in a fully-connected graph of size cluster_nodes."""
-            from math import prod
-
-            if n - k - 1 <= 0:
-                return 0
-
-            return prod(n - i for i in range(k + 1))
+        def use_exhaustive_search(n: int, budget: int = 1000) -> bool:
+            """Estimate the path count in a complete digraph, stopping at the budget."""
+            paths = n
+            total = 0
+            # A simple path can visit each node only once.
+            for depth in range(1, min(depth_limit, n - 1) + 1):
+                paths *= n - depth
+                total += paths
+                if total >= budget:
+                    return False
+            return True
 
         def exhaustive_paths(
             graph: nx.DiGraph, depth_limit: int
@@ -386,39 +389,28 @@ class KnowledgeGraph:
 
         def sample_paths_from_graph(
             graph: nx.DiGraph, depth_limit: int, sample_size: int = 1000
-        ) -> list[list[uuid.UUID]]:
-            """Sample random paths in the graph up to depth_limit."""
-            # we're using a DiGraph, so we need to account for directionality
-            # if a node has no out-paths, then it will cause an error in `generate_random_paths`
+        ) -> t.Iterator[list[uuid.UUID]]:
+            """Sample directed simple paths, retaining prefixes that end at sinks."""
+            starts = [node for node in graph if graph.out_degree(node)]
+            if not starts:
+                return
 
-            # Iteratively remove nodes with no out-paths to handle cascading effects
-            while True:
-                nodes_with_no_outpaths = [
-                    n for n in graph.nodes() if graph.out_degree(n) == 0
-                ]
-                if not nodes_with_no_outpaths:
-                    break
-                graph.remove_nodes_from(nodes_with_no_outpaths)
-
-            # Check if graph is empty after node removal
-            if len(graph) == 0:
-                return []
-
-            sampled_paths: list[list[uuid.UUID]] = []
-            for depth in range(2, depth_limit + 1):
-                # Additional safety check before generating paths
-                if (
-                    len(graph) < depth + 1
-                ):  # Need at least depth+1 nodes for a path of length depth
-                    continue
-
-                paths = nx.generate_random_paths(
-                    graph,
-                    sample_size=sample_size,
-                    path_length=depth,
-                )
-                sampled_paths.extend(paths)
-            return sampled_paths
+            # Give each possible start a turn before reusing one. A sink is a
+            # valid endpoint, so stop the walk there instead of pruning nodes.
+            random.shuffle(starts)
+            for i in range(sample_size):
+                path = [starts[i % len(starts)]]
+                seen = set(path)
+                for _ in range(min(depth_limit, len(graph) - 1)):
+                    choices = [
+                        node for node in graph.successors(path[-1]) if node not in seen
+                    ]
+                    if not choices:
+                        break
+                    node = random.choice(choices)
+                    path.append(node)
+                    seen.add(node)
+                    yield path.copy()
 
         # depth 2: 3 nodes, 2 edges (A -> B -> C)
         if depth_limit < 2:
@@ -452,13 +444,13 @@ class KnowledgeGraph:
                 nodes=cluster_nodes, relationships=filtered_relationships
             )
 
-            sampled_paths: list[list[uuid.UUID]] = []
+            sampled_paths: t.Iterable[list[uuid.UUID]]
             # if the expected number of paths is small, use exhaustive search
             # otherwise sample with random walks
-            if max_simple_paths(n=len(cluster_nodes), k=depth_limit) < 1000:
-                sampled_paths.extend(exhaustive_paths(subgraph, depth_limit))
+            if use_exhaustive_search(len(cluster_nodes)):
+                sampled_paths = exhaustive_paths(subgraph, depth_limit)
             else:
-                sampled_paths.extend(sample_paths_from_graph(subgraph, depth_limit))
+                sampled_paths = sample_paths_from_graph(subgraph, depth_limit)
 
             # convert paths (node IDs) to sets of Node objects
             # and deduplicate
