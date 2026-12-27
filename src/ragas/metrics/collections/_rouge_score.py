@@ -4,6 +4,7 @@ import typing as t
 
 from ragas.metrics.collections.base import BaseMetric
 from ragas.metrics.result import MetricResult
+from ragas.metrics.utils import UnicodeRougeTokenizer
 
 
 class RougeScore(BaseMetric):
@@ -78,7 +79,9 @@ class RougeScore(BaseMetric):
             )
 
         # Calculate ROUGE score
-        scorer = rouge_scorer.RougeScorer([self.rouge_type], use_stemmer=True)
+        scorer = rouge_scorer.RougeScorer(
+            [self.rouge_type], tokenizer=UnicodeRougeTokenizer(use_stemmer=True)
+        )
         scores = scorer.score(reference, response)
         score_value = getattr(scores[self.rouge_type], self.mode)
 

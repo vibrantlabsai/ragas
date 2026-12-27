@@ -5,6 +5,7 @@ from langchain_core.callbacks import Callbacks
 
 from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics.base import MetricType, SingleTurnMetric
+from ragas.metrics.utils import UnicodeRougeTokenizer
 from ragas.run_config import RunConfig
 
 
@@ -34,7 +35,9 @@ class RougeScore(SingleTurnMetric):
     ) -> float:
         assert isinstance(sample.reference, str), "Sample reference must be a string"
         assert isinstance(sample.response, str), "Sample response must be a string"
-        scorer = self.rouge_scorer.RougeScorer([self.rouge_type], use_stemmer=True)
+        scorer = self.rouge_scorer.RougeScorer(
+            [self.rouge_type], tokenizer=UnicodeRougeTokenizer(use_stemmer=True)
+        )
         scores = scorer.score(sample.reference, sample.response)
         return getattr(scores[self.rouge_type], self.mode)
 
