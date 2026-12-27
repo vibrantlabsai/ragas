@@ -159,6 +159,7 @@ The metric requires `user_input` (conversation messages) and `reference_tool_cal
 2. **Flexible Order**: Tool calls can be in any order
     - Use for: Parallel operations where order doesn't matter
     - Example: Fetching weather for multiple cities simultaneously
+    - When a tool is called more than once, each prediction is paired with one reference of the same name to maximize the total argument score.
 
 **Scoring:**
 

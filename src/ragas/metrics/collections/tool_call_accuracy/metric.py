@@ -2,13 +2,15 @@
 
 import typing as t
 import warnings
+from itertools import groupby
+from operator import attrgetter
 from typing import List
 
 from ragas.messages import AIMessage, ToolCall
 from ragas.metrics.collections.base import BaseMetric
 from ragas.metrics.result import MetricResult
 
-from .util import exact_match_args, sorted_key_for_tool_call
+from .util import best_argument_score, exact_match_args, sorted_key_for_tool_call
 
 if t.TYPE_CHECKING:
     from ragas.messages import HumanMessage, ToolMessage
@@ -30,7 +32,7 @@ class ToolCallAccuracy(BaseMetric):
     Score calculation:
     - If sequences don't align: score = 0
     - If sequences align: score = (average argument accuracy) * sequence_alignment_factor
-    - Length mismatches apply proportional coverage penalty
+    - Flexible order pairs calls of the same name to maximize total argument accuracy.
 
     Usage:
         >>> from ragas.metrics.collections import ToolCallAccuracy
@@ -77,15 +79,6 @@ class ToolCallAccuracy(BaseMetric):
         self.strict_order = strict_order
         super().__init__(name=name, **kwargs)
 
-    def _is_sequence_aligned(
-        self, pred_sequence: List[str], ref_sequence: List[str]
-    ) -> bool:
-        """Check if tool call sequences are aligned."""
-        if self.strict_order:
-            return pred_sequence == ref_sequence
-        else:
-            return sorted(pred_sequence) == sorted(ref_sequence)
-
     async def ascore(
         self,
         user_input: List[t.Union["HumanMessage", "AIMessage", "ToolMessage"]],
@@ -123,48 +116,33 @@ class ToolCallAccuracy(BaseMetric):
             warnings.warn("Reference tool calls are empty but predictions exist")
             return MetricResult(value=0.0)
 
-        # Sort tool calls if not using strict order
+        if len(pred_tool_calls) != len(reference_tool_calls):
+            warnings.warn(
+                f"Length mismatch: predicted tool calls ({len(pred_tool_calls)}) "
+                f"vs reference tool calls ({len(reference_tool_calls)})."
+            )
+            return MetricResult(value=0.0)
+
         if not self.strict_order:
             pred_tool_calls = sorted(pred_tool_calls, key=sorted_key_for_tool_call)
             reference_tool_calls = sorted(
                 reference_tool_calls, key=sorted_key_for_tool_call
             )
 
-        # Check for length mismatch
-        if len(pred_tool_calls) != len(reference_tool_calls):
-            warnings.warn(
-                f"Length mismatch: predicted tool calls ({len(pred_tool_calls)}) "
-                f"vs reference tool calls ({len(reference_tool_calls)}). "
-                f"Only the first {min(len(pred_tool_calls), len(reference_tool_calls))} "
-                f"tool calls will be compared."
+        if any(p.name != r.name for p, r in zip(pred_tool_calls, reference_tool_calls)):
+            return MetricResult(value=0.0)
+
+        if self.strict_order:
+            # Keep the original accumulation order for reproducible strict scores.
+            score = 0.0
+            for p, r in zip(pred_tool_calls, reference_tool_calls):
+                score += exact_match_args(p.args, r.args)
+        else:
+            # Names and multiplicities agree, so each tool can be matched independently.
+            predictions = groupby(pred_tool_calls, key=attrgetter("name"))
+            references = groupby(reference_tool_calls, key=attrgetter("name"))
+            score = sum(
+                best_argument_score(list(pred), list(ref))
+                for (_, pred), (_, ref) in zip(predictions, references)
             )
-
-        # Extract sequences and check alignment
-        tool_call_pred_sequence = [tc.name for tc in pred_tool_calls]
-        tool_call_ref_sequence = [tc.name for tc in reference_tool_calls]
-
-        sequence_aligned = int(
-            self._is_sequence_aligned(tool_call_pred_sequence, tool_call_ref_sequence)
-        )
-
-        # Calculate argument accuracy for matching tool calls
-        score = 0.0
-        compared_count = min(len(pred_tool_calls), len(reference_tool_calls))
-
-        for ref_tool_call, pred_tool_call in zip(reference_tool_calls, pred_tool_calls):
-            if ref_tool_call.name == pred_tool_call.name:
-                arg_score = exact_match_args(pred_tool_call.args, ref_tool_call.args)
-                score += arg_score
-
-        # Normalize by reference length
-        score /= len(reference_tool_calls)
-
-        # Apply coverage penalty for length mismatch
-        if compared_count < len(reference_tool_calls):
-            coverage_penalty = compared_count / len(reference_tool_calls)
-            score *= coverage_penalty
-
-        # Apply sequence alignment factor
-        final_score = score * sequence_aligned
-
-        return MetricResult(value=float(final_score))
+        return MetricResult(value=score / len(reference_tool_calls))

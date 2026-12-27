@@ -20,6 +20,7 @@ dependencies = [
     "pillow>=10.4.0",
     "networkx",
     "scikit-network",
+    "scipy>=1.4",
     "requests",
     "tenacity",
 
