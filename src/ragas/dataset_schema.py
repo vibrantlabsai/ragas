@@ -259,14 +259,12 @@ class RagasDataset(ABC, t.Generic[Sample]):
     @classmethod
     def from_dict(cls: t.Type[T], mapping: t.Dict) -> T:
         """Creates an EvaluationDataset from a dictionary."""
-        samples = []
-        if all(
-            "user_input" in item and isinstance(mapping[0]["user_input"], list)
-            for item in mapping
-        ):
-            samples.extend(MultiTurnSample(**sample) for sample in mapping)
-        else:
-            samples.extend(SingleTurnSample(**sample) for sample in mapping)
+        samples = [
+            MultiTurnSample(**sample)
+            if "user_input" in sample and isinstance(sample["user_input"], list)
+            else SingleTurnSample(**sample)
+            for sample in mapping
+        ]
         return cls(samples=samples)
 
     def to_csv(self, path: t.Union[str, Path]):
@@ -375,6 +373,9 @@ class EvaluationDataset(RagasDataset[SingleTurnSampleOrMultiTurnSample]):
         return self.get_sample_type() == MultiTurnSample
 
     def to_list(self) -> t.List[t.Dict]:
+        if not self.samples:
+            return []
+
         rows = [sample.to_dict() for sample in self.samples]
 
         if self.get_sample_type() == MultiTurnSample:
@@ -394,14 +395,12 @@ class EvaluationDataset(RagasDataset[SingleTurnSampleOrMultiTurnSample]):
         backend: t.Optional[str] = None,
         name: t.Optional[str] = None,
     ) -> EvaluationDataset:
-        samples = []
-        if all(
-            "user_input" in item and isinstance(data[0]["user_input"], list)
-            for item in data
-        ):
-            samples.extend(MultiTurnSample(**sample) for sample in data)
-        else:
-            samples.extend(SingleTurnSample(**sample) for sample in data)
+        samples = [
+            MultiTurnSample(**sample)
+            if "user_input" in sample and isinstance(sample["user_input"], list)
+            else SingleTurnSample(**sample)
+            for sample in data
+        ]
         return cls(samples=samples, backend=backend, name=name)
 
     def __repr__(self) -> str:
