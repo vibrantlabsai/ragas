@@ -1057,10 +1057,20 @@ class SimpleLLMMetric(SimpleBaseMetric):
     def _get_metric_config(self) -> t.Dict[str, t.Any]:
         """Get metric-specific configuration."""
         config = {}
-        # Convert tuples to lists for JSON serialization
+        # Convert tuples and ranges to JSON-serializable forms
         allowed_values = self.allowed_values
         if isinstance(allowed_values, tuple):
             allowed_values = list(allowed_values)
+        elif isinstance(allowed_values, range):
+            # Keep start/stop/step so load() can rebuild an equal range. A
+            # (min, max) pair would not be equivalent: a range excludes its
+            # stop value and only contains integers.
+            allowed_values = {
+                "type": "range",
+                "start": allowed_values.start,
+                "stop": allowed_values.stop,
+                "step": allowed_values.step,
+            }
         config["allowed_values"] = allowed_values
         return config
 
@@ -1201,6 +1211,10 @@ class SimpleLLMMetric(SimpleBaseMetric):
 
         # Get config
         config = data.get("config", {})
+        if "allowed_values" in config:
+            config["allowed_values"] = cls._deserialize_allowed_values(
+                config["allowed_values"]
+            )
 
         # Create the metric instance
         metric = cls(name=data["name"], prompt=prompt, **config)
@@ -1210,6 +1224,22 @@ class SimpleLLMMetric(SimpleBaseMetric):
             metric._response_model = response_model
 
         return metric
+
+    @classmethod
+    def _deserialize_allowed_values(cls, allowed_values: t.Any) -> t.Any:
+        """Deserialize allowed_values from saved data."""
+        if isinstance(allowed_values, dict) and allowed_values.get("type") == "range":
+            try:
+                return range(
+                    allowed_values["start"],
+                    allowed_values["stop"],
+                    allowed_values["step"],
+                )
+            except (KeyError, TypeError, ValueError) as e:
+                raise ValueError(
+                    f"Invalid range for allowed_values: {allowed_values!r} ({e!r})"
+                )
+        return allowed_values
 
     @classmethod
     def _deserialize_prompt(
