@@ -224,3 +224,28 @@ def test_multiturn_sample_validate_user_input_valid_types():
     assert len(sample.user_input) == 2
     assert isinstance(sample.user_input[0], HumanMessage)
     assert isinstance(sample.user_input[1], AIMessage)
+
+
+def test_evaluation_dataset_from_list_and_from_dict_detect_type_per_item():
+    mixed_multi_first = [
+        {"user_input": [{"content": "Q1", "type": "human"}]},
+        {"user_input": "Q2", "response": "A2"},
+    ]
+    mixed_single_first = list(reversed(mixed_multi_first))
+
+    with pytest.raises(
+        ValueError,
+        match="Sample at index 1 is of type <class 'ragas.dataset_schema.SingleTurnSample'>",
+    ):
+        EvaluationDataset.from_list(mixed_multi_first)
+
+    with pytest.raises(
+        ValueError,
+        match="Sample at index 1 is of type <class 'ragas.dataset_schema.MultiTurnSample'>",
+    ):
+        EvaluationDataset.from_dict(mixed_single_first)
+
+
+def test_evaluation_dataset_empty_to_list():
+    dataset = EvaluationDataset.from_list([])
+    assert dataset.to_list() == []
