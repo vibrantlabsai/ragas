@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from ragas.metrics import DiscreteMetric, NumericMetric, RankingMetric
+from ragas.metrics.base import SimpleLLMMetric
 from ragas.prompt import DynamicFewShotPrompt, Prompt
 
 
@@ -81,6 +82,100 @@ class TestSimpleLLMMetricPersistence:
 
         finally:
             Path(temp_path).unlink(missing_ok=True)
+
+    @pytest.mark.parametrize(
+        "allowed_values",
+        [range(1, 6), range(0, 11, 2), range(10, 0, -2), range(0)],
+        ids=["unit_step", "stepped", "negative_step", "empty"],
+    )
+    def test_numeric_metric_save_and_load_with_range_object(self, allowed_values):
+        """Test saving and loading a NumericMetric whose allowed_values is a range."""
+        original_metric = NumericMetric(
+            name="rating",
+            prompt="Rate the response '{response}' on an integer scale",
+            allowed_values=allowed_values,
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = str(Path(temp_dir) / "rating.json")
+
+            original_metric.save(temp_path)
+
+            # Verify the file is valid JSON and stores the range explicitly
+            with open(temp_path, "r") as f:
+                saved_data = json.load(f)
+
+            assert saved_data["format_version"] == "1.0"
+            assert saved_data["config"]["allowed_values"] == {
+                "type": "range",
+                "start": allowed_values.start,
+                "stop": allowed_values.stop,
+                "step": allowed_values.step,
+            }
+
+            loaded_metric = NumericMetric.load(temp_path)
+
+        # A range must come back as an equal range, not as a (min, max) tuple
+        loaded_values = loaded_metric.allowed_values
+        assert isinstance(loaded_values, range)
+        assert loaded_values == allowed_values
+        assert loaded_values.start == allowed_values.start
+        assert loaded_values.stop == allowed_values.stop
+        assert loaded_values.step == allowed_values.step
+        assert loaded_metric.name == original_metric.name
+        assert loaded_metric.prompt.instruction == original_metric.prompt.instruction
+
+        # Saving must not change the metric that was saved
+        assert original_metric.allowed_values == allowed_values
+
+    @pytest.mark.parametrize(
+        "bad_range",
+        [
+            {"type": "range", "start": 1},
+            {"type": "range", "start": 1.5, "stop": 6, "step": 1},
+            {"type": "range", "start": 1, "stop": 6, "step": 0},
+        ],
+        ids=["missing_keys", "non_integer_start", "zero_step"],
+    )
+    def test_load_rejects_malformed_range(self, bad_range):
+        """Test loading a file with a malformed range raises a ValueError."""
+        saved_data = {
+            "format_version": "1.0",
+            "metric_type": "NumericMetric",
+            "name": "rating",
+            "prompt": {"type": "string", "instruction": "Rate '{response}'"},
+            "config": {"allowed_values": bad_range},
+            "response_model_info": None,
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir) / "rating.json"
+            temp_path.write_text(json.dumps(saved_data))
+
+            with pytest.raises(ValueError, match="Invalid range for allowed_values"):
+                NumericMetric.load(str(temp_path))
+
+    def test_custom_llm_metric_save_and_load_with_range(self):
+        """Test SimpleLLMMetric.load rebuilds a range for custom subclasses."""
+
+        class CustomRangeMetric(SimpleLLMMetric):
+            def get_correlation(self, gold_labels, predictions):
+                return 0.0
+
+        original_metric = CustomRangeMetric(
+            name="custom_rating",
+            prompt="Rate the response '{response}' from 1 to 5",
+            allowed_values=range(1, 6),
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = str(Path(temp_dir) / "custom_rating.json")
+            original_metric.save(temp_path)
+            loaded_metric = CustomRangeMetric.load(temp_path)
+
+        assert isinstance(loaded_metric, CustomRangeMetric)
+        assert isinstance(loaded_metric.allowed_values, range)
+        assert loaded_metric.allowed_values == range(1, 6)
 
     def test_ranking_metric_save_and_load(self):
         """Test saving and loading a RankingMetric."""
