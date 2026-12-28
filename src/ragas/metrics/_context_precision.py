@@ -163,8 +163,11 @@ class LLMContextPrecisionWithReference(MetricWithLLM, SingleTurnMetric):
 
         answers = []
         for response in responses:
-            agg_answer = ensembler.from_discrete([response], "verdict")
-            answers.append(Verification(**agg_answer[0]))
+            agg_answer = ensembler.from_discrete(
+                [[item] for item in response], "verdict"
+            )
+            if agg_answer:
+                answers.append(Verification(**agg_answer[0]))
 
         score = self._calculate_average_precision(answers)
         return score
