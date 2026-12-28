@@ -9,6 +9,7 @@ from enum import Enum
 import numpy as np
 from pydantic import BaseModel, Field
 
+from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics._faithfulness import NLIStatementInput, NLIStatementPrompt
 from ragas.metrics.base import (
     MetricOutputType,
@@ -21,8 +22,6 @@ from ragas.prompt import PydanticPrompt
 
 if t.TYPE_CHECKING:
     from langchain_core.callbacks import Callbacks
-
-    from ragas.dataset_schema import SingleTurnSample
 
 T = t.TypeVar("T")
 logger = logging.getLogger(__name__)
