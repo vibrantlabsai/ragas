@@ -254,23 +254,17 @@ class AnswerCorrectness(BaseMetric):
         if self.embeddings is None:
             raise RuntimeError("Embeddings required for similarity calculation")
 
-        # Get embeddings for both texts
-        response_embedding = np.asarray(
-            await self.embeddings.aembed_text(response)
-        ).reshape(1, -1)
-        reference_embedding = np.asarray(
-            await self.embeddings.aembed_text(reference)
-        ).reshape(1, -1)
+        # Promote before arithmetic, then rescale each vector independently.
+        # Cosine is scale invariant, but squaring the original values can overflow.
+        def scaled_vector(values: List[float]) -> np.ndarray:
+            vector = np.asarray(values, dtype=np.float64).reshape(-1)
+            scale = np.max(np.abs(vector), initial=0.0)
+            return vector if scale == 0 else vector / scale
 
-        # Calculate cosine similarity
-        norm_response = np.linalg.norm(response_embedding, axis=1)
-        norm_reference = np.linalg.norm(reference_embedding, axis=1)
-
-        if norm_response == 0 or norm_reference == 0:
+        left = scaled_vector(await self.embeddings.aembed_text(response))
+        right = scaled_vector(await self.embeddings.aembed_text(reference))
+        denominator = np.linalg.norm(left) * np.linalg.norm(right)
+        if denominator == 0:
             return 0.0
 
-        cosine_similarity = np.dot(response_embedding, reference_embedding.T)[0, 0] / (
-            norm_response[0] * norm_reference[0]
-        )
-
-        return float(cosine_similarity)
+        return float(np.dot(left, right) / denominator)
