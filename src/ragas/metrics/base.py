@@ -654,6 +654,9 @@ class Ensember:
         if not isinstance(inputs, list):
             inputs = [inputs]
 
+        if not inputs:
+            return []
+
         if not all(len(item) == len(inputs[0]) for item in inputs):
             logger.warning("All inputs must have the same length")
             return inputs[0]
@@ -667,7 +670,7 @@ class Ensember:
 
         verdict_agg = []
         for i in range(len(inputs[0])):
-            item = inputs[0][i]
+            item = dict(inputs[0][i])
             verdicts = [inputs[k][i][attribute] for k in range(len(inputs))]
             verdict_counts = dict(Counter(verdicts).most_common())
             item[attribute] = list(verdict_counts.keys())[0]

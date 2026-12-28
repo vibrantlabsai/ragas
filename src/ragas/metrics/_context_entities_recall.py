@@ -125,10 +125,9 @@ class ContextEntityRecall(MetricWithLLM, SingleTurnMetric):
     def _compute_score(
         self, ground_truth_entities: t.Sequence[str], context_entities: t.Sequence[str]
     ) -> float:
-        num_entities_in_both = len(
-            set(context_entities).intersection(set(ground_truth_entities))
-        )
-        return num_entities_in_both / (len(ground_truth_entities) + 1e-8)
+        ground_truth_set = set(ground_truth_entities)
+        num_entities_in_both = len(set(context_entities).intersection(ground_truth_set))
+        return num_entities_in_both / (len(ground_truth_set) + 1e-8)
 
     async def get_entities(
         self,
