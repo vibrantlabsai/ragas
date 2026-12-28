@@ -221,11 +221,11 @@ class DataTable(t.Generic[T]):
 
         Examples:
             # Using string backend name
-            dataset = Dataset.load_from_pandas(df, "my_data", "local/csv", root_dir="./data")
+            dataset = Dataset.from_pandas(df, "my_data", "local/csv", root_dir="./data")
 
             # Using backend instance
             backend = LocalCSVBackend(root_dir="./data")
-            dataset = Dataset.load_from_pandas(df, "my_data", backend)
+            dataset = Dataset.from_pandas(df, "my_data", backend)
         """
         try:
             import pandas as pd
