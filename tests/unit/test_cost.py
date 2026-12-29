@@ -229,3 +229,15 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+
+def test_cost_callback_handler_empty_totals():
+    handler = CostCallbackHandler(token_usage_parser=get_token_usage_for_openai)
+
+    assert handler.total_tokens() == TokenUsage(input_tokens=0, output_tokens=0)
+    assert handler.total_cost(cost_per_input_token=0.001, cost_per_output_token=0.002) == 0.0
+    assert handler.total_cost(per_model_costs={"gpt-4o": (0.001, 0.002)}) == 0.0
+
+    # The no-cost-configuration error is unchanged for an empty handler.
+    with pytest.raises(ValueError):
+        handler.total_cost()
