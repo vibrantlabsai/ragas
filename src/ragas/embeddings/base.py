@@ -173,7 +173,10 @@ class BaseRagasEmbedding(ABC):
         init_kwargs = kwargs.copy()
         if model is not None:
             init_kwargs["model"] = model
-        if getattr(cls, "REQUIRES_CLIENT", False) and client is not None:
+        if client is not None and (
+            getattr(cls, "REQUIRES_CLIENT", False)
+            or "client" in inspect.signature(cls.__init__).parameters
+        ):
             init_kwargs["client"] = client
 
         return cls(**init_kwargs)
