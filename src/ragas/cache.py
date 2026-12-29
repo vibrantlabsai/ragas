@@ -5,7 +5,7 @@ import json
 import logging
 import sys
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any, Optional, Type
 
 from pydantic import BaseModel, GetCoreSchemaHandler
 from pydantic_core import CoreSchema, core_schema
@@ -181,7 +181,46 @@ def _make_pydantic_picklable(obj: Any) -> Any:
     return obj
 
 
-def _generate_cache_key(func, args, kwargs):
+def _find_generated_model(args, kwargs) -> Optional[Type[BaseModel]]:
+    """Return the response model of a call if ragas generated it at runtime."""
+    for value in (*args, *kwargs.values()):
+        if isinstance(value, type(BaseModel)) and getattr(
+            value, "__ragas_auto_generated__", False
+        ):
+            return value
+    return None
+
+
+# Tells the stored fields of a generated model from a dict the function returned
+_GENERATED_FIELDS = "__ragas_generated_fields__"
+
+
+def _store(
+    backend: CacheInterface,
+    cache_key: str,
+    result: Any,
+    generated_model: Optional[Type[BaseModel]],
+) -> None:
+    if generated_model is None or not isinstance(result, generated_model):
+        backend.set(cache_key, _make_pydantic_picklable(result))
+        return
+
+    try:
+        backend.set(cache_key, result)
+    except Exception:
+        # Pickle cannot find a generated class by name, so store the fields.
+        # Any other error is raised again by the second attempt.
+        backend.set(cache_key, {_GENERATED_FIELDS: result.model_dump()})
+
+
+def _restore(value: Any, generated_model: Optional[Type[BaseModel]]) -> Any:
+    if generated_model is not None and isinstance(value, dict):
+        if _GENERATED_FIELDS in value:
+            return generated_model(**value[_GENERATED_FIELDS])
+    return value
+
+
+def _generate_cache_key(func, args, kwargs, generated_model=None):
     filtered_kwargs = {k: v for k, v in kwargs.items() if k not in EXCLUDE_KEYS}
 
     key_data = {
@@ -189,6 +228,12 @@ def _generate_cache_key(func, args, kwargs):
         "args": _make_hashable(args),
         "kwargs": _make_hashable(filtered_kwargs),
     }
+
+    if generated_model is not None:
+        # Generated models share a name: every DiscreteMetric has its own
+        # "DiscreteResponseModel", whatever its allowed_values are. Dumped here
+        # to keep the order of the fields, which the LLM sees too.
+        key_data["response_schema"] = json.dumps(generated_model.model_json_schema())
 
     key_string = json.dumps(key_data, sort_keys=True, default=str)
     cache_key = hashlib.sha256(key_string.encode("utf-8")).hexdigest()
@@ -220,28 +265,28 @@ def cacher(cache_backend: Optional[CacheInterface] = None):
 
         @functools.wraps(func)
         async def async_wrapper(*args, **kwargs):
-            cache_key = _generate_cache_key(func, args, kwargs)
+            model = _find_generated_model(args, kwargs)
+            cache_key = _generate_cache_key(func, args, kwargs, model)
 
             if backend.has_key(cache_key):
                 logger.debug(f"Cache hit for {cache_key}")
-                return backend.get(cache_key)
+                return _restore(backend.get(cache_key), model)
 
             result = await func(*args, **kwargs)
-            picklable_result = _make_pydantic_picklable(result)
-            backend.set(cache_key, picklable_result)
+            _store(backend, cache_key, result, model)
             return result
 
         @functools.wraps(func)
         def sync_wrapper(*args, **kwargs):
-            cache_key = _generate_cache_key(func, args, kwargs)
+            model = _find_generated_model(args, kwargs)
+            cache_key = _generate_cache_key(func, args, kwargs, model)
 
             if backend.has_key(cache_key):
                 logger.debug(f"Cache hit for {cache_key}")
-                return backend.get(cache_key)
+                return _restore(backend.get(cache_key), model)
 
             result = func(*args, **kwargs)
-            picklable_result = _make_pydantic_picklable(result)
-            backend.set(cache_key, picklable_result)
+            _store(backend, cache_key, result, model)
             return result
 
         return async_wrapper if is_async else sync_wrapper
