@@ -11,6 +11,7 @@ from ragas.embeddings.base import (
 from ragas.embeddings.google_provider import GoogleEmbeddings
 from ragas.embeddings.haystack_wrapper import HaystackEmbeddingsWrapper
 from ragas.embeddings.huggingface_provider import HuggingFaceEmbeddings
+from ragas.embeddings.infinity_provider import InfinityEmbeddings
 from ragas.embeddings.litellm_provider import LiteLLMEmbeddings
 from ragas.embeddings.openai_provider import OpenAIEmbeddings
 
@@ -66,6 +67,7 @@ __all__ = [
     "GoogleEmbeddings",
     "LiteLLMEmbeddings",
     "HuggingFaceEmbeddings",
+    "InfinityEmbeddings",
     # Utilities
     "validate_texts",
     "batch_texts",

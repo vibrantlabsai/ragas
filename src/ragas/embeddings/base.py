@@ -802,6 +802,7 @@ def _get_provider_registry() -> t.Dict[str, t.Type[BaseRagasEmbedding]]:
     """
     from .google_provider import GoogleEmbeddings
     from .huggingface_provider import HuggingFaceEmbeddings
+    from .infinity_provider import InfinityEmbeddings
     from .litellm_provider import LiteLLMEmbeddings
     from .openai_provider import OpenAIEmbeddings
 
@@ -810,6 +811,7 @@ def _get_provider_registry() -> t.Dict[str, t.Type[BaseRagasEmbedding]]:
         GoogleEmbeddings,
         LiteLLMEmbeddings,
         HuggingFaceEmbeddings,
+        InfinityEmbeddings,
     ]
 
     return {
