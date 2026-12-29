@@ -166,6 +166,7 @@ class RubricsScore(MetricWithLLM, SingleTurnMetric, MultiTurnMetric):
         interaction = sample.pretty_repr()
         prompt_input = MultiTurnInputWithoutRubric(
             user_input=interaction,
+            reference=sample.reference,
         )
 
         output = await self.multi_turn_scoring_prompt.generate(
