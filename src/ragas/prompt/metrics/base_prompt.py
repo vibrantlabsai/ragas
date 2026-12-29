@@ -162,26 +162,17 @@ Output: """
         Returns:
             New prompt instance adapted to the target language
         """
-        strings = get_all_strings(self.examples)
-
-        if not strings:
-            new_prompt = copy.deepcopy(self)
-            new_prompt.language = target_language
-            return new_prompt
-
-        # Translate all strings in one batch
-        translated = await _translate_strings(strings, target_language, llm)
-
-        # Update examples with translated strings
-        translated_examples = update_strings(
-            obj=self.examples,
-            old_strings=strings,
-            new_strings=translated,
-        )
-
         new_prompt = copy.deepcopy(self)
-        new_prompt.examples = translated_examples
         new_prompt.language = target_language
+
+        strings = get_all_strings(self.examples)
+        if strings:
+            translated = await _translate_strings(strings, target_language, llm)
+            new_prompt.examples = update_strings(
+                obj=self.examples,
+                old_strings=strings,
+                new_strings=translated,
+            )
 
         # Translate instruction if requested
         if adapt_instruction:
