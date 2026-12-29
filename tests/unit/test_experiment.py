@@ -411,6 +411,23 @@ class TestUtilityFunctions:
         # Use resolve() to handle symlinks and get canonical path
         assert found_root.resolve() == temp_dir.resolve()
 
+    def test_find_git_root_with_git_file(self, temp_dir):
+        """A linked worktree/submodule has a .git file, not a directory."""
+        (temp_dir / ".git").write_text(
+            "gitdir: /elsewhere/.git/worktrees/linked\n", encoding="utf-8"
+        )
+        nested_dir = temp_dir / "nested"
+        nested_dir.mkdir()
+
+        assert find_git_root(nested_dir).resolve() == temp_dir.resolve()
+
+    def test_find_git_root_ignores_non_gitdir_file(self, temp_dir):
+        """A stray .git file without a gitdir pointer is not a repo root."""
+        (temp_dir / ".git").write_text("not a gitdir pointer\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="No git repository found"):
+            find_git_root(temp_dir)
+
     def test_find_git_root_current_dir(self):
         """Test find_git_root uses current directory when no path provided."""
         # This should find the actual git root of the ragas project

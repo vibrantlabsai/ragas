@@ -624,17 +624,33 @@ def find_git_root(start_path: t.Union[str, Path, None] = None) -> Path:
     else:
         start_path = Path(start_path).resolve()
 
-    # Check if the current directory is a git repository
+    # Check if the current directory is a git repository. A linked worktree
+    # or submodule has a ``.git`` file (``gitdir: <path>``) instead of a
+    # directory, so accept that form too; any other ``.git`` file is not a
+    # repository marker and the search continues upward.
+    def _is_git_root(path: Path) -> bool:
+        git_path = path / ".git"
+        if git_path.is_dir():
+            return True
+        if git_path.is_file():
+            try:
+                return git_path.read_text(
+                    encoding="utf-8", errors="ignore"
+                ).startswith("gitdir:")
+            except OSError:
+                return False
+        return False
+
     current_path = start_path
     while current_path != current_path.parent:  # Stop at filesystem root
-        if (current_path / ".git").exists() and (current_path / ".git").is_dir():
+        if _is_git_root(current_path):
             return current_path
 
         # Move up to the parent directory
         current_path = current_path.parent
 
     # Final check for the root directory
-    if (current_path / ".git").exists() and (current_path / ".git").is_dir():
+    if _is_git_root(current_path):
         return current_path
 
     # No git repository found
