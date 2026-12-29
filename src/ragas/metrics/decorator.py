@@ -245,8 +245,10 @@ def create_metric_decorator():
                     try:
                         # Pydantic handles missing required fields and type validation
                         validated_data = pydantic_model(**valid_kwargs)
-                        # Store the validated data for use in execution
-                        self._validated_data = validated_data.model_dump()
+                        # Read the fields instead of calling model_dump(), which would
+                        # also turn nested Pydantic objects (samples, messages, rows)
+                        # into plain dicts before they reach the metric function
+                        self._validated_data = dict(validated_data)
                     except ValidationError as e:
                         raise TypeError(self._format_pydantic_errors(e))
 

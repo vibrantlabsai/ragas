@@ -10,7 +10,9 @@ Following TDD approach: Write failing tests first, then implement the fix.
 import typing as t
 
 import pytest
+from pydantic import BaseModel
 
+from ragas.messages import AIMessage, HumanMessage, ToolCall
 from ragas.metrics import MetricResult, discrete_metric, numeric_metric, ranking_metric
 
 
@@ -796,6 +798,56 @@ class TestCustomTypeValidation:
 
         assert isinstance(result, MetricResult)
         assert result.value in ["pass", "fail"]
+
+
+class TestPydanticObjectArguments:
+    """score() must hand the metric the same objects a direct call would."""
+
+    def test_messages_in_a_list_keep_their_type(self):
+        @discrete_metric(name="no_refund", allowed_values=["pass", "fail"])
+        def no_refund(messages: list) -> str:
+            refunded = any(
+                isinstance(message, AIMessage)
+                and any(
+                    call.name == "issue_refund" for call in message.tool_calls or []
+                )
+                for message in messages
+            )
+            return "fail" if refunded else "pass"
+
+        messages = [
+            HumanMessage(content="Where is my order?"),
+            AIMessage(
+                content="Refunded.",
+                tool_calls=[ToolCall(name="issue_refund", args={"order": 7})],
+            ),
+        ]
+
+        assert no_refund(messages=messages) == "fail"
+        assert no_refund.score(messages=messages).value == "fail"
+
+    @pytest.mark.parametrize("annotated", [True, False])
+    def test_model_argument_keeps_its_type(self, annotated):
+        class Row(BaseModel):
+            answer: str
+
+        def is_four(row):
+            return float(row.answer == "4")
+
+        if annotated:
+            is_four.__annotations__["row"] = Row
+        metric = numeric_metric(name="is_four", allowed_values=(0, 1))(is_four)
+
+        result = metric.score(row=Row(answer="4"))
+
+        assert result.value == 1.0, result.reason
+
+    def test_inputs_are_still_coerced(self):
+        @numeric_metric(name="double", allowed_values=(0, 10))
+        def double(value: int) -> int:
+            return value * 2
+
+        assert double.score(value="2").value == 4
 
 
 class TestIDESupport:
