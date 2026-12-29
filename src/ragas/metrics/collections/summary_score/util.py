@@ -110,7 +110,7 @@ class GenerateAnswersInput(BaseModel):
 class AnswersGenerated(BaseModel):
     """Structured output for answer generation."""
 
-    answers: t.List[str] = Field(
+    answers: t.List[t.Annotated[str, Field(pattern="^[01]$")]] = Field(
         ..., description="The answers ('0' or '1' for each question)"
     )
 
