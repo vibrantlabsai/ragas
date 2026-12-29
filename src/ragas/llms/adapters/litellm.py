@@ -18,7 +18,7 @@ class LiteLLMAdapter(StructuredOutputAdapter):
         client: t.Any,
         model: str,
         provider: str,
-        **kwargs,
+        **kwargs: t.Any,
     ) -> "LiteLLMStructuredLLM":
         """
         Create LiteLLMStructuredLLM instance.
@@ -35,6 +35,8 @@ class LiteLLMAdapter(StructuredOutputAdapter):
         from ragas.llms.litellm_llm import LiteLLMStructuredLLM
 
         cache = kwargs.pop("cache", None)
+        # Only the Instructor adapter uses the mode supplied by llm_factory.
+        kwargs.pop("mode", None)
 
         return LiteLLMStructuredLLM(
             client=client,
