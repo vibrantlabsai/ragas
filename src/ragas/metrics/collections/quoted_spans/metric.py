@@ -42,6 +42,7 @@ class QuotedSpansAlignment(BaseMetric):
         name: The metric name (default: "quoted_spans_alignment")
         casefold: Whether to normalize text by lower-casing before matching.
         min_span_words: Minimum number of words in a quoted span.
+        min_span_chars: Optional character threshold for text without word spaces.
         allowed_values: Score range (0.0 to 1.0)
     """
 
@@ -50,6 +51,8 @@ class QuotedSpansAlignment(BaseMetric):
         name: str = "quoted_spans_alignment",
         casefold: bool = True,
         min_span_words: int = 3,
+        *,
+        min_span_chars: t.Optional[int] = None,
         **base_kwargs,
     ):
         """
@@ -59,11 +62,20 @@ class QuotedSpansAlignment(BaseMetric):
             name: The metric name.
             casefold: Whether to normalize text by lower-casing before matching.
             min_span_words: Minimum number of words in a quoted span.
+            min_span_chars: Minimum number of non-whitespace characters in a
+                quoted span. Overrides min_span_words when set.
             **base_kwargs: Additional arguments passed to BaseMetric.
         """
         super().__init__(name=name, **base_kwargs)
+        if min_span_chars is not None and (
+            isinstance(min_span_chars, bool)
+            or not isinstance(min_span_chars, int)
+            or min_span_chars < 1
+        ):
+            raise ValueError("min_span_chars must be a positive integer")
         self.casefold = casefold
         self.min_span_words = min_span_words
+        self.min_span_chars = min_span_chars
 
     async def ascore(
         self,
@@ -93,7 +105,9 @@ class QuotedSpansAlignment(BaseMetric):
                 reason="Invalid input: retrieved_contexts must be a list of strings",
             )
 
-        spans = extract_quoted_spans(response, min_len=self.min_span_words)
+        spans = extract_quoted_spans(
+            response, min_len=self.min_span_words, min_chars=self.min_span_chars
+        )
 
         if not spans:
             return MetricResult(

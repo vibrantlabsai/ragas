@@ -56,6 +56,10 @@ class TestQuotedSpansUtilities:
         spans = extract_quoted_spans(text, min_len=3)
         assert spans == []
 
+    def test_character_threshold_ignores_whitespace(self):
+        text = "“已   付” “订单已取消” “ID 123”"
+        assert extract_quoted_spans(text, min_chars=5) == ["订单已取消", "ID 123"]
+
     def test_extract_quoted_spans_multiple(self):
         """Test extraction of multiple quoted spans."""
         text = '"first span here" and then "second span here" in text'
@@ -112,6 +116,36 @@ class TestQuotedSpansAlignmentCollections:
         assert metric.name == "quoted_spans_alignment"
         assert metric.casefold is True
         assert metric.min_span_words == 3
+        assert metric.min_span_chars is None
+
+    @pytest.mark.parametrize("threshold", [0, -1, True, 1.5])
+    def test_invalid_character_threshold(self, threshold):
+        with pytest.raises(ValueError, match="min_span_chars"):
+            QuotedSpansAlignment(min_span_chars=threshold)
+
+    @pytest.mark.asyncio
+    async def test_character_threshold_scores_unsegmented_quotes(self):
+        metric = QuotedSpansAlignment(min_span_chars=5)
+        result = await metric.ascore(
+            response="报告称“订单已取消”和“款项已退回”，标签为“完成”。",
+            retrieved_contexts=["订单已取消，款项尚未退回。"],
+        )
+
+        assert result.value == 0.5
+        assert result.reason == "Matched 1/2 quoted spans"
+
+    @pytest.mark.asyncio
+    async def test_character_threshold_is_opt_in(self):
+        inputs = dict(
+            response="报告称“订单已取消”。", retrieved_contexts=["订单已支付。"]
+        )
+        default = await QuotedSpansAlignment().ascore(**inputs)
+        by_char = await QuotedSpansAlignment(min_span_chars=5).ascore(**inputs)
+
+        assert default.value == 1.0
+        assert default.reason == "No quoted spans found in response"
+        assert by_char.value == 0.0
+        assert by_char.reason == "Matched 0/1 quoted spans"
 
     def test_init_custom_values(self):
         """Test initialization with custom values."""

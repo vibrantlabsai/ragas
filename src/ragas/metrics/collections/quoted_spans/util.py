@@ -15,7 +15,9 @@ def normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
+def extract_quoted_spans(
+    answer: str, min_len: int = 3, *, min_chars: t.Optional[int] = None
+) -> t.List[str]:
     """
     Extract quoted spans from an answer.
 
@@ -23,6 +25,8 @@ def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
         answer: The model answer to search for quoted spans.
         min_len: Minimum number of words required for a span to be considered.
             Shorter spans are ignored to avoid spurious matches.
+        min_chars: If set, use this minimum count of non-whitespace characters
+            in place of the word threshold.
 
     Returns:
         A list of quoted spans (strings) that meet the minimum length requirement.
@@ -30,8 +34,12 @@ def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
     spans: t.List[str] = []
     for match in QUOTE_RE.finditer(answer):
         span = (match.group(1) or "").strip()
-        if len(span.split()) >= min_len:
-            spans.append(span)
+        if min_chars is not None:
+            if sum(not char.isspace() for char in span) < min_chars:
+                continue
+        elif len(span.split()) < min_len:
+            continue
+        spans.append(span)
     return spans
 
 
