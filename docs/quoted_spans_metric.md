@@ -30,6 +30,7 @@ print(f"Reason: {result.reason}")  # "Matched 1/1 quoted spans"
 - `name`: The metric name (default: "quoted_spans_alignment")
 - `casefold`: Whether to normalize text by lower-casing before matching (default: True)
 - `min_span_words`: Minimum number of words in a quoted span (default: 3)
+- `min_span_chars`: Optional positive integer. When set, replaces the word threshold with a count of non-whitespace Unicode code points.
 
 **Input:**
 
@@ -48,6 +49,28 @@ print(f"Reason: {result.reason}")  # "Matched 1/1 quoted spans"
 - If no quoted spans are found in the response, the score is 1.0 (nothing to verify).
 
 ---
+
+## Evaluating quotes without word spaces
+
+The default word filter counts `订单已取消` as one word. Setting
+`min_span_words=1` also includes short labels such as `完成`. To evaluate
+longer statements while excluding these labels, set a character threshold
+on the collections metric.
+
+```python
+metric = QuotedSpansAlignment(min_span_chars=5)
+result = await metric.ascore(
+    response="报告称“订单已取消”和“款项已退回”，标签为“完成”。",
+    retrieved_contexts=["订单已取消，款项尚未退回。"],
+)
+print(result.value)  # 0.5
+print(result.reason)  # Matched 1/2 quoted spans
+```
+
+The source contains the cancellation statement but lacks the quoted
+refund statement. Both meet the five-character threshold. The two-character
+label is excluded. If no quotes pass the filter, the metric returns its
+usual score of 1.0 with the reason `No quoted spans found in response`.
 
 ## Legacy API (Deprecated)
 
