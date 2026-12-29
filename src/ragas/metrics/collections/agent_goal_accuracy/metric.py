@@ -20,6 +20,19 @@ if t.TYPE_CHECKING:
     from ragas.llms.base import InstructorBaseRagasLLM
 
 
+def _validate_workflow(
+    user_input: List[Union[HumanMessage, AIMessage, ToolMessage]],
+) -> None:
+    if not isinstance(user_input, list):
+        raise ValueError("user_input must be a list of messages")
+    # Role labels added by pretty_repr() can make an empty conversation look non-empty.
+    if not any(
+        msg.content.strip() or (isinstance(msg, AIMessage) and msg.tool_calls)
+        for msg in user_input
+    ):
+        raise ValueError("user_input must contain message content or tool calls")
+
+
 class AgentGoalAccuracyWithReference(BaseMetric):
     """
     Measures if an agent achieved the user's goal compared to a reference outcome.
@@ -87,9 +100,8 @@ class AgentGoalAccuracyWithReference(BaseMetric):
         Returns:
             MetricResult with binary score (1.0 if goal achieved, 0.0 otherwise)
         """
-        if not isinstance(user_input, list):
-            raise ValueError("user_input must be a list of messages")
-        if not reference:
+        _validate_workflow(user_input)
+        if not isinstance(reference, str) or not reference.strip():
             raise ValueError(
                 "reference must be provided for AgentGoalAccuracyWithReference"
             )
@@ -194,8 +206,7 @@ class AgentGoalAccuracyWithoutReference(BaseMetric):
         Returns:
             MetricResult with binary score (1.0 if goal achieved, 0.0 otherwise)
         """
-        if not isinstance(user_input, list):
-            raise ValueError("user_input must be a list of messages")
+        _validate_workflow(user_input)
 
         conversation = self._format_conversation(user_input)
 
