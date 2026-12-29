@@ -46,11 +46,8 @@ class EmbeddingExtractor(Extractor):
 
         # Handle both modern (BaseRagasEmbedding) and legacy (BaseRagasEmbeddings) interfaces
         if hasattr(self.embedding_model, "aembed_text"):
-            # Modern interface (BaseRagasEmbedding)
-            # Check if the client supports async operations by checking if is_async exists and is True
-            if hasattr(self.embedding_model, "is_async") and getattr(
-                self.embedding_model, "is_async", False
-            ):
+            # Modern providers need not set is_async unless the client is sync-only.
+            if getattr(self.embedding_model, "is_async", True):
                 embedding = await self.embedding_model.aembed_text(text)  # type: ignore[attr-defined]
             else:
                 # For sync clients, use the sync method wrapped in thread executor to avoid blocking
