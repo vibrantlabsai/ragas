@@ -456,6 +456,19 @@ class TestErrorHandling:
         finally:
             csv.field_size_limit(previous)
 
+    @pytest.mark.parametrize("kind", ["dataset", "experiment"])
+    def test_unexpected_columns_preserve_existing_file(self, backend, kind):
+        save = getattr(backend, f"save_{kind}")
+        load = getattr(backend, f"load_{kind}")
+        original = [{"text": "original"}, {"text": "second"}]
+        save("sample", original)
+
+        replacement = [{"text": "new"}, {"text": "later", "label": "extra"}]
+        with pytest.raises(ValueError, match="fields not in fieldnames.*label"):
+            save("sample", replacement)
+
+        assert load("sample") == original
+
     def test_large_text_fields(self, backend):
         """Test handling of large text fields."""
         large_text = "A" * 10000  # 10KB of text

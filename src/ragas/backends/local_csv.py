@@ -2,7 +2,6 @@
 
 import csv
 import typing as t
-from itertools import chain
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -88,19 +87,28 @@ class LocalCSVBackend(BaseBackend):
                 pass
             return
 
-        # The CSV writer accepts fields that the reader cannot load. Check
-        # headers and values before opening (and truncating) an existing file.
+        # Validate before opening (and truncating) an existing file.
+        fieldnames = data[0].keys()
         limit = csv.field_size_limit()
-        for fields in chain([data[0].keys()], (row.values() for row in data)):
+
+        def check_field_sizes(fields: t.Iterable[object]) -> None:
             if any(len(str(value)) > limit for value in fields if value is not None):
                 raise ValueError(
                     f"CSV field exceeds the reader limit of {limit} characters. "
                     "Use local/jsonl for longer text."
                 )
 
+        check_field_sizes(fieldnames)
+        for row in data:
+            if extra_fields := row.keys() - fieldnames:
+                extra_names = ", ".join(map(repr, extra_fields))
+                raise ValueError(
+                    f"dict contains fields not in fieldnames: {extra_names}"
+                )
+            check_field_sizes(row.values())
+
         # Write data to CSV
         with open(file_path, "w", newline="", encoding="utf-8") as f:
-            fieldnames = data[0].keys()
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(data)
