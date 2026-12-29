@@ -229,3 +229,13 @@ def test_cost_callback_handler():
     assert (
         cost_cb.total_cost(cost_per_input_token=0.1, cost_per_output_token=0.1) == 2.0
     )
+
+def test_cost_callback_handler_empty():
+    handler = CostCallbackHandler()
+    tokens = handler.total_tokens()
+    assert tokens.input_tokens == 0
+    assert tokens.output_tokens == 0
+    assert handler.total_cost(0.1) == 0.0
+    assert handler.total_cost(per_model_costs={"gpt-4o": (0.1, 0.1)}) == 0.0
+    with pytest.raises(ValueError):
+        handler.total_cost()
