@@ -772,7 +772,7 @@ class SingleMetricAnnotation(BaseModel):
             batch_size (int): Number of samples per batch.
             stratify_key (str): Key in `metric_input` used for stratification (e.g., class labels).
             drop_last_batch (bool): If True, drops the last batch if it has fewer samples than `batch_size`.
-            replace (bool): If True, allows reusing samples from the same class to fill a batch if necessary.
+            replace (bool): If True, allows reusing samples (from any class) to fill the last batch if necessary.
 
         Returns:
             List[List[SampleAnnotation]]: A list of stratified batches, each batch being a list of SampleAnnotation objects.
@@ -801,7 +801,7 @@ class SingleMetricAnnotation(BaseModel):
 
         # Create stratified batches
         all_batches = []
-        while len(all_batches) < num_batches:
+        for _ in range(int(num_batches)):
             batch = []
             for cls, samples in list(class_groups.items()):
                 # Determine the number of samples to take from this class
@@ -814,11 +814,18 @@ class SingleMetricAnnotation(BaseModel):
                     # Add samples from the current class
                     batch.extend(samples[:count])
                     class_groups[cls] = samples[count:]  # Remove used samples
-                elif replace and len(batch) < batch_size:
-                    # Reuse samples if `replace` is True
-                    batch.extend(random.choices(samples, k=batch_size - len(batch)))
 
-            # Stop if no samples could be added, to guarantee termination
+            # Top up the batch from classes that still have samples
+            for cls, samples in list(class_groups.items()):
+                count = min(len(samples), batch_size - len(batch))
+                if count > 0:
+                    batch.extend(samples[:count])
+                    class_groups[cls] = samples[count:]
+
+            # All classes are used up: reuse samples if `replace` is True
+            if replace and len(batch) < batch_size:
+                batch.extend(random.choices(self.samples, k=batch_size - len(batch)))
+
             if not batch:
                 break
 

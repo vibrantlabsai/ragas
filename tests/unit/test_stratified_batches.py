@@ -62,6 +62,39 @@ def test_stratified_batches_drop_last_batch_terminates_and_drops_remainder():
     assert all(len(batch) == 2 for batch in batches)
 
 
+def _skewed(sizes):
+    labels = [i for i, n in enumerate(sizes) for _ in range(n)]
+    return SingleMetricAnnotation(
+        name="metric", samples=[_annotation(label) for label in labels]
+    )
+
+
+def _sizes(sizes, batch_size, drop_last_batch, replace):
+    return [
+        len(b)
+        for b in _skewed(sizes).stratified_batches(
+            batch_size=batch_size,
+            stratify_key="metric_output",
+            drop_last_batch=drop_last_batch,
+            replace=replace,
+        )
+    ]
+
+
+def test_stratified_batches_skewed_drop_last_tops_up_from_other_classes():
+    assert _sizes([3, 1], 2, True, False) == [2, 2]
+    assert _sizes([5, 1], 3, True, False) == [3, 3]
+
+
+def test_stratified_batches_skewed_keep_last_tops_up_from_other_classes():
+    assert _sizes([3, 1], 2, False, False) == [2, 2]
+
+
+def test_stratified_batches_replace_with_exhausted_class_does_not_raise():
+    sizes = _sizes([3, 1], 2, False, True)
+    assert sizes == [2, 2]
+
+
 def test_stratified_batches_keep_last_batch_returns_remainder():
     dataset = _dataset()
 
