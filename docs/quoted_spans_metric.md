@@ -43,7 +43,7 @@ print(f"Reason: {result.reason}")  # "Matched 1/1 quoted spans"
 
 **Notes:**
 
-- The implementation normalizes text by collapsing whitespace and lower‑casing.
+- Matching always collapses whitespace in quotes and sources. Set `casefold=False` to preserve letter case.
 - Spans shorter than three words are ignored by default; adjust `min_span_words` to change this.
 - If no quoted spans are found in the response, the score is 1.0 (nothing to verify).
 

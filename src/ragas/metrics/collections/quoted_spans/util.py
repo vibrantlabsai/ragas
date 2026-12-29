@@ -10,9 +10,10 @@ QUOTE_RE = re.compile(
 )
 
 
-def normalize_text(text: str) -> str:
-    """Normalize text by collapsing whitespace and lower-casing."""
-    return re.sub(r"\s+", " ", text).strip().lower()
+def normalize_text(text: str, *, casefold: bool = True) -> str:
+    """Collapse whitespace and optionally lowercase the text."""
+    text = re.sub(r"\s+", " ", text).strip()
+    return text.lower() if casefold else text
 
 
 def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
@@ -55,11 +56,11 @@ def count_matched_spans(
         return 0, 0
 
     joined_sources = " ".join(sources)
-    normalized_sources = normalize_text(joined_sources) if casefold else joined_sources
+    normalized_sources = normalize_text(joined_sources, casefold=casefold)
 
     matched = 0
     for span in spans:
-        span_norm = normalize_text(span) if casefold else span
+        span_norm = normalize_text(span, casefold=casefold)
         if span_norm and span_norm in normalized_sources:
             matched += 1
 

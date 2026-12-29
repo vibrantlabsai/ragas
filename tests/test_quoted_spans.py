@@ -41,6 +41,17 @@ def test_mixed_case_and_whitespace():
     assert result["citation_alignment_quoted_spans"] == 1.0
 
 
+def test_case_sensitive_matching_normalizes_whitespace():
+    result = quoted_spans_alignment(
+        ['"Report   ID verified" and "report ID verified".'],
+        [["Report ID\nverified."]],
+        casefold=False,
+    )
+    assert result["citation_alignment_quoted_spans"] == 0.5
+    assert result["matched"] == 1
+    assert result["total"] == 2
+
+
 def test_no_quotes_returns_zero_with_zero_denominator():
     """An answer with no quoted spans should yield score 0.0 and total 0."""
     answers = ["No quotes here."]

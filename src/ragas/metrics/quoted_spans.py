@@ -24,9 +24,10 @@ from typing import Dict, Sequence
 _QUOTE_RE = re.compile(r"[\"" "''`´](.*?)[\"" "''`´]")
 
 
-def _normalize(text: str) -> str:
-    """Normalize text by collapsing whitespace and lower‑casing it."""
-    return re.sub(r"\s+", " ", text).strip().lower()
+def _normalize(text: str, *, casefold: bool = True) -> str:
+    """Collapse whitespace and optionally lowercase the text."""
+    text = re.sub(r"\s+", " ", text).strip()
+    return text.lower() if casefold else text
 
 
 def _extract_quoted_spans(answer: str, *, min_len: int = 3) -> Sequence[str]:
@@ -104,14 +105,11 @@ def quoted_spans_alignment(
             continue
         # join all sources for this answer into one string
         joined_sources = " ".join(src_list)
-        if casefold:
-            normalized_sources = _normalize(joined_sources)
-        else:
-            normalized_sources = joined_sources
+        normalized_sources = _normalize(joined_sources, casefold=casefold)
 
         for span in spans:
             total += 1
-            span_norm = _normalize(span) if casefold else span
+            span_norm = _normalize(span, casefold=casefold)
             # check if the normalized span appears in the normalized sources
             if span_norm and span_norm in normalized_sources:
                 matched += 1

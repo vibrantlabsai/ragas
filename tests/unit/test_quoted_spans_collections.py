@@ -210,6 +210,18 @@ class TestQuotedSpansAlignmentCollections:
         assert result.value == 0.0
 
     @pytest.mark.asyncio
+    async def test_case_sensitive_matching_normalizes_whitespace(self):
+        metric = QuotedSpansAlignment(casefold=False)
+
+        result = await metric.ascore(
+            response='"Report   ID verified" and "report ID verified".',
+            retrieved_contexts=["Report ID\nverified."],
+        )
+
+        assert result.value == 0.5
+        assert result.reason == "Matched 1/2 quoted spans"
+
+    @pytest.mark.asyncio
     async def test_min_span_words_filter(self):
         """Test minimum span words filter."""
         metric = QuotedSpansAlignment(min_span_words=5)
