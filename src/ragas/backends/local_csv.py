@@ -29,6 +29,7 @@ class LocalCSVBackend(BaseBackend):
 
     Limitations:
         - Flattens complex data structures to strings
+        - Fields must fit within csv.field_size_limit() characters
         - Limited data type preservation (everything becomes strings)
         - Not suitable for nested objects, lists, or complex data
         - Use LocalJSONLBackend for complex data structures
@@ -86,9 +87,28 @@ class LocalCSVBackend(BaseBackend):
                 pass
             return
 
+        # Validate before opening (and truncating) an existing file.
+        fieldnames = data[0].keys()
+        limit = csv.field_size_limit()
+
+        def check_field_sizes(fields: t.Iterable[object]) -> None:
+            if any(len(str(value)) > limit for value in fields if value is not None):
+                raise ValueError(
+                    f"CSV field exceeds the reader limit of {limit} characters. "
+                    "Use local/jsonl for longer text."
+                )
+
+        check_field_sizes(fieldnames)
+        for row in data:
+            if extra_fields := row.keys() - fieldnames:
+                extra_names = ", ".join(map(repr, extra_fields))
+                raise ValueError(
+                    f"dict contains fields not in fieldnames: {extra_names}"
+                )
+            check_field_sizes(row.values())
+
         # Write data to CSV
         with open(file_path, "w", newline="", encoding="utf-8") as f:
-            fieldnames = data[0].keys()
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(data)
