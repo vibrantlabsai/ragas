@@ -1,6 +1,6 @@
 import pytest
 from langchain_core.messages import AIMessage
-from langchain_core.outputs import ChatGeneration, LLMResult
+from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 
 from ragas.cost import (
     CostCallbackHandler,
@@ -172,6 +172,64 @@ def test_parse_llm_results():
     token_usage = get_token_usage_for_azure_ai(azure_ai_result)
     assert token_usage == TokenUsage(
         input_tokens=10, output_tokens=10, model="mistral-small-2503"
+    )
+
+
+@pytest.mark.parametrize(
+    "parser", [get_token_usage_for_anthropic, get_token_usage_for_bedrock]
+)
+def test_text_completion_usage(parser):
+    usage = {"input_tokens": 12, "output_tokens": 7}
+    result = LLMResult(
+        generations=[
+            [Generation(text="hello", generation_info={"usage": usage})],
+            [Generation(text="world")],
+        ],
+        llm_output={"usage": usage, "model_id": "anthropic.claude-3-haiku"},
+    )
+    expected = TokenUsage(
+        input_tokens=12, output_tokens=7, model="anthropic.claude-3-haiku"
+    )
+    assert parser(result) == expected
+
+    callback = CostCallbackHandler(parser)
+    for response in result.flatten():
+        callback.on_llm_end(response)
+    assert callback.total_tokens() == expected
+    assert callback.total_cost(0.01, 0.02) == pytest.approx(0.26)
+
+
+@pytest.mark.parametrize(
+    "parser", [get_token_usage_for_anthropic, get_token_usage_for_bedrock]
+)
+def test_text_completion_generation_usage(parser):
+    result = LLMResult(
+        generations=[
+            [
+                Generation(
+                    text="hello",
+                    generation_info={"usage": {"input_tokens": 2, "output_tokens": 1}},
+                )
+            ],
+            [
+                Generation(
+                    text="world",
+                    generation_info={"usage": {"input_tokens": 3, "output_tokens": 4}},
+                )
+            ],
+        ],
+        llm_output={"model_name": "claude"},
+    )
+    assert parser(result) == TokenUsage(input_tokens=5, output_tokens=5, model="claude")
+
+
+def test_text_completion_bedrock_usage():
+    result = LLMResult(
+        generations=[[Generation(text="hello")]],
+        llm_output={"usage": {"prompt_tokens": 4, "completion_tokens": 2}},
+    )
+    assert get_token_usage_for_bedrock(result) == TokenUsage(
+        input_tokens=4, output_tokens=2
     )
 
 

@@ -75,6 +75,35 @@ def get_token_usage_for_openai(
     )
 
 
+def _get_text_token_usage(result: LLMResult) -> TokenUsage:
+    """Count completion usage once per result, or per generation if not aggregated."""
+    output = result.llm_output or {}
+    aggregate = output.get("usage")
+    model = output.get("model_id") or output.get("model_name") or ""
+    total = TokenUsage(input_tokens=0, output_tokens=0)
+
+    for group in result.generations:
+        for generation in group:
+            if isinstance(generation, ChatGeneration):
+                continue
+            usage = aggregate or (generation.generation_info or {}).get("usage")
+            if not isinstance(usage, dict) or not usage:
+                continue
+            total.model = model
+            # LLMResult.flatten() clears token_usage but copies provider-specific usage.
+            if aggregate and output.get("token_usage") == {}:
+                return total
+            total.input_tokens += usage.get(
+                "input_tokens", usage.get("prompt_tokens", 0)
+            )
+            total.output_tokens += usage.get(
+                "output_tokens", usage.get("completion_tokens", 0)
+            )
+            if aggregate:
+                return total
+    return total
+
+
 def get_token_usage_for_anthropic(
     llm_result: t.Union[LLMResult, ChatResult],
 ) -> TokenUsage:
@@ -101,6 +130,8 @@ def get_token_usage_for_anthropic(
                             ),
                         )
                     )
+        if not token_usages and isinstance(llm_result, LLMResult):
+            return _get_text_token_usage(llm_result)
         model = next((usage.model for usage in token_usages if usage.model), "")
         return sum(
             token_usages, TokenUsage(input_tokens=0, output_tokens=0, model=model)
@@ -134,6 +165,8 @@ def get_token_usage_for_bedrock(
                             ),
                         )
                     )
+        if not token_usages and isinstance(llm_result, LLMResult):
+            return _get_text_token_usage(llm_result)
         model = next((usage.model for usage in token_usages if usage.model), "")
         return sum(
             token_usages, TokenUsage(input_tokens=0, output_tokens=0, model=model)
