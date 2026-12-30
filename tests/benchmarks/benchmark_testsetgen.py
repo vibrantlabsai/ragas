@@ -1,31 +1,54 @@
+"""Compare testset generation with different OpenAI models.
+
+Run with --help for model options. The default document source requires
+llama-index-readers-semanticscholar. In a notebook, use build_generator()
+with your own documents to compare models on the same input.
+"""
+
+import argparse
+from typing import Optional, Sequence
+
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from llama_index.core import download_loader
 
 from ragas.testset.synthesizers.generate import TestsetGenerator
 
-generator_llm = ChatOpenAI(model="gpt-4o")
-embeddings = OpenAIEmbeddings()
+DEFAULT_GENERATOR_MODEL = "gpt-4o"
 
-generator = TestsetGenerator.from_langchain(generator_llm, embeddings)
+
+def build_generator(
+    generator_model: str = DEFAULT_GENERATOR_MODEL,
+    embedding_model: Optional[str] = None,
+) -> TestsetGenerator:
+    """Create a fresh generator, keeping the provider's default embedding model if omitted."""
+    llm = ChatOpenAI(model=generator_model)
+    embeddings = (
+        OpenAIEmbeddings()
+        if embedding_model is None
+        else OpenAIEmbeddings(model=embedding_model)
+    )
+    return TestsetGenerator.from_langchain(llm, embeddings)
 
 
 def get_documents():
-    SemanticScholarReader = download_loader("SemanticScholarReader")
-    loader = SemanticScholarReader()
-    # Narrow down the search space
-    query_space = "large language models"
-    # Increase the limit to obtain more documents
-    documents = loader.load_data(query=query_space, limit=10)
+    from llama_index.readers.semanticscholar import SemanticScholarReader
 
-    return documents
+    return SemanticScholarReader().load_data(query="large language models", limit=10)
 
 
-IGNORE_ASYNCIO = False
-# os.environ["PYTHONASYNCIODEBUG"] = "1"
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--generator-model",
+        default=DEFAULT_GENERATOR_MODEL,
+        help="Chat model (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--embedding-model", help="Embedding model (default: OpenAIEmbeddings default)"
+    )
+    args = parser.parse_args(argv)
+    generator = build_generator(args.generator_model, args.embedding_model)
+    generator.generate_with_llamaindex_docs(documents=get_documents(), testset_size=50)
+
 
 if __name__ == "__main__":
-    documents = get_documents()
-    generator.generate_with_llamaindex_docs(
-        documents=documents,
-        testset_size=50,
-    )
+    main()
