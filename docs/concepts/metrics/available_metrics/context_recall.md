@@ -50,6 +50,33 @@ Context Recall Score: 1.0
     )
     ```
 
+## Context group recall
+
+Suppose a question needs both proof of purchase and confirmation of delivery.
+Either a receipt or an invoice establishes the purchase. Retrieving both still
+leaves the delivery question unanswered. Use `ContextGroupRecall` to give
+each requirement equal weight.
+
+```python
+from ragas.metrics.collections import ContextGroupRecall
+
+result = ContextGroupRecall().score(
+    reference_context_groups=[["receipt", "invoice"], ["delivery"]],
+    retrieved_context_ids=["invoice", "receipt", "invoice"],
+)
+assert result.value == 0.5
+assert result.traces["output"]["missing_group_indices"] == [1]
+```
+
+The score is the fraction of groups with at least one matching ID. Use exact,
+case-sensitive string IDs. Supply at least one group. Empty groups and duplicate
+groups (regardless of order) raise `ValueError`. An empty retrieval scores zero.
+A source can satisfy multiple distinct groups if you list it in each one.
+
+The trace records zero-based group indices and the earliest matching retrieval
+index per hit. To evaluate recall at a cutoff, pass only the first *k* results.
+This checks source coverage. Evaluate the answer separately for faithfulness.
+
 ## LLM Based Context Recall (Legacy API)
 
 !!! warning "Legacy API"
