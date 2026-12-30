@@ -139,6 +139,36 @@ def judge_alignment(judge_label: str, human_label: str) -> MetricResult:
     return MetricResult(value="fail", reason=f"Judge={judge}; Human={human}")
 ```
 
+### Comparing separately collected labels by case ID
+
+When reviewers and a judge label cases in separate runs, the outputs can
+arrive in different orders. Use `CaseLabelAgreement` to score the entire
+reviewed set in one call. Use stable, unique IDs and check for duplicates
+before building the mappings. The trace includes IDs, so choose identifiers
+that are safe to log.
+
+```python
+from ragas.metrics.collections import CaseLabelAgreement
+
+result = CaseLabelAgreement().score(
+    reference_labels={"a": "pass", "b": "fail", "c": "pass", "d": "review"},
+    predicted_labels={"d": "review", "b": "pass", "a": "pass", "extra": "fail"},
+)
+details = result.traces["output"]
+print(result.value)  # 0.5
+print(details["coverage"])  # 0.75
+print(details["disagreement_ids"])  # ['b']
+print(details["missing_ids"])  # ['c']
+print(details["unexpected_ids"])  # ['extra']
+```
+
+Two of four reference cases match. Three received predictions, so
+`agreement_on_covered` is 2/3. This field is `None` when no cases are
+covered. Missing predictions (absent IDs or `None`) stay in the full
+score's denominator. Extra IDs have no effect on the score. Labels match
+exactly, including case. An explicit label such as `"review"` counts as a
+prediction.
+
 ## The experiment function
 
 The [experiment function](/concepts/experimentation) orchestrates the complete evaluation pipeline - evaluating responses with the judge and measuring alignment:
