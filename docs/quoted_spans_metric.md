@@ -12,6 +12,16 @@ unsupported.
 
 ## Modern Collections API (Recommended)
 
+The metric reads a double-quoted passage across wrapped lines within
+one paragraph, using straight (`"…"`) or curly (`“…”`) double quotes.
+It joins words with a space. A line break between Han characters adds
+no space, even if the source wraps at a different character. Blank
+lines break a quote.
+
+For example, with `min_span_words=1`, the response `“订单已\n取消”`
+against the source `订单已支付` scores 0 with one quote evaluated.
+The word threshold still applies after joining the lines.
+
 ```python
 from ragas.metrics.collections import QuotedSpansAlignment
 

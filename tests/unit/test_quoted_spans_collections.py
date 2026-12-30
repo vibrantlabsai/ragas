@@ -13,6 +13,27 @@ from ragas.metrics.collections.quoted_spans.util import (
 class TestQuotedSpansUtilities:
     """Test cases for utility functions."""
 
+    @pytest.mark.parametrize(
+        "answer,expected",
+        [
+            ('"one two\nthree"', ["one two three"]),
+            ("“甲乙\r\n 丙\n丁”", ["甲乙丙丁"]),
+            ("“甲\n \n乙”", []),
+            ("“甲\r\n\r\n乙”", []),
+            ("“甲\n乙", []),
+            ('“甲\n乙"', []),
+            ("“未闭合\n“已核验”", ["已核验"]),
+            ('"unfinished\n"a valid quote"', ["a valid quote"]),
+            ('"unfinished\nnext says "a valid quote"', ["a valid quote"]),
+            ('"unfinished\n\n"next\nquote"', ["next quote"]),
+            ('"one two\nthree" and "four five"', ["one two three", "four five"]),
+            ("“甲”\n“乙”", ["甲", "乙"]),
+            ("don't join\nanother writer's words", []),
+        ],
+    )
+    def test_line_wrap_boundaries(self, answer, expected):
+        assert extract_quoted_spans(answer, min_len=1) == expected
+
     def test_normalize_text_basic(self):
         """Test basic text normalization."""
         assert normalize_text("  Hello   World  ") == "hello world"
@@ -293,3 +314,39 @@ class TestQuotedSpansAlignmentCollections:
 
         result = await metric.ascore(response=response, retrieved_contexts=sources)
         assert result.value == 1.0
+
+    @pytest.mark.parametrize(
+        "response,value,counts",
+        [
+            ("“订单已\n取消”", 0.0, "0/1"),
+            ("“订单已\r\n支付”", 1.0, "1/1"),
+            ("“订单已\n取消”\n“物流已签收”", 0.5, "1/2"),
+        ],
+    )
+    def test_wrapped_chinese_quotes_are_scored(self, response, value, counts):
+        metric = QuotedSpansAlignment(min_span_words=1)
+        result = metric.score(
+            response=response, retrieved_contexts=["订单已支付", "物流已签收"]
+        )
+        assert result.value == value
+        assert counts in result.reason
+
+    def test_han_wraps_in_sources_stay_within_a_paragraph_and_passage(self):
+        metric = QuotedSpansAlignment(min_span_words=1)
+        for sources, expected in [
+            (["订单已支付"], 1.0),
+            (["订单\r\n  已支付"], 1.0),
+            (["订单\n\n已支付"], 0.0),
+            (["订单", "已支付"], 0.0),
+            (["订单 已支付"], 0.0),
+        ]:
+            result = metric.score(response="“订单已\n支付”", retrieved_contexts=sources)
+            assert result.value == expected
+            assert "/1" in result.reason
+
+    def test_wrapping_does_not_inflate_the_word_count(self):
+        assert not extract_quoted_spans("“订\n单\n已取消”", min_len=3)
+        result = QuotedSpansAlignment().score(
+            response='"one two\nthree"', retrieved_contexts=["one two three"]
+        )
+        assert "1/1" in result.reason
