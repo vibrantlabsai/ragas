@@ -584,7 +584,7 @@ Agent Goal Accuracy: 1.0
 
 The judge infers the outcome from the messages in `user_input`. Here it sees the booking confirmation from the tool. It has no independent access to the reservation system.
 
-If you need to verify that the booking exists, look it up separately and compare the restaurant and time with the reference. Treat an unavailable lookup as unknown. Alongside Agent Goal Accuracy, report how many bookings you could check and what fraction of those matched the reference.
+To verify the booking independently, have your evaluation harness look up the original operation ID in the reservation system and compare the resulting state with the reference. An earlier booking for the same restaurant and time does not prove that this operation succeeded. Treat stale or unavailable observations as unknown. Report observation coverage (the fraction of all cases you could verify) separately from the match rate among those observed cases.
 
 ### Without Reference
 
