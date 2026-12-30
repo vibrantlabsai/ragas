@@ -20,6 +20,7 @@ from ragas.metrics.collections.answer_relevancy import AnswerRelevancy
 from ragas.metrics.collections.base import BaseMetric
 from ragas.metrics.collections.chrf_score import CHRFScore
 from ragas.metrics.collections.context_entity_recall import ContextEntityRecall
+from ragas.metrics.collections.context_group_recall import ContextGroupRecall
 from ragas.metrics.collections.context_precision import (
     ContextPrecision,
     ContextPrecisionWithoutReference,
@@ -57,6 +58,7 @@ __all__ = [
     "BleuScore",
     "CHRFScore",
     "ContextEntityRecall",
+    "ContextGroupRecall",
     "ContextRecall",
     "ContextPrecision",
     "ContextPrecisionWithReference",
