@@ -137,3 +137,42 @@ Output
 ```
 0.25
 ```
+
+## Counterevidence recall
+
+An agent can retrieve a correction and still rely on an outdated record.
+Use `CounterevidenceRecall` to check both retrieval and how the agent
+handled each item for a single case. A reviewer identifies the items the
+agent must inspect, including those it should exclude after inspection.
+Use stable, non-blank string IDs and label each item `accept` or `exclude`.
+Omit predictions for items the agent did not assess.
+
+```python
+from ragas.metrics.collections import CounterevidenceRecall
+
+result = CounterevidenceRecall().score(
+    reference_decisions={
+        "correction": "accept",
+        "old-copy": "exclude",
+        "receipt": "accept",
+        "update": "accept",
+    },
+    retrieved_context_ids=["receipt", "correction", "old-copy", "receipt"],
+    predicted_decisions={"correction": "accept", "old-copy": "accept"},
+)
+details = result.traces["output"]
+assert result.value == 3 / 4
+assert details["correct_disposition_rate"] == 1 / 4
+assert details["missing_ids"] == ["update"]
+assert details["unassessed_ids"] == ["receipt"]
+assert details["wrongly_accepted_ids"] == ["old-copy"]
+```
+
+The score counts distinct reference IDs in the retrieval log. The correct
+disposition rate counts those retrieved **and** handled as expected.
+Both use the full reference count as the denominator. Each reference lands
+in one group of IDs (correct, missing, unassessed, wrongly accepted or
+wrongly excluded). A decision without a retrieval record also appears in
+`unretrieved_decision_ids` and earns no credit. Extra IDs do not change
+either rate. This metric checks recorded decisions and does not judge the
+text of the rationale.
