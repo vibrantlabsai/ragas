@@ -29,6 +29,9 @@ from ragas.metrics.collections.context_precision import (
 from ragas.metrics.collections.context_recall import ContextRecall
 from ragas.metrics.collections.context_relevance import ContextRelevance
 from ragas.metrics.collections.datacompy_score import DataCompyScore
+from ragas.metrics.collections.decision_revision_accuracy import (
+    DecisionRevisionAccuracy,
+)
 from ragas.metrics.collections.domain_specific_rubrics import (
     DomainSpecificRubrics,
     RubricsScoreWithoutReference,
@@ -81,6 +84,7 @@ __all__ = [
     "AgentGoalAccuracy",
     "AgentGoalAccuracyWithReference",
     "AgentGoalAccuracyWithoutReference",
+    "DecisionRevisionAccuracy",
     "ToolCallAccuracy",
     "ToolCallF1",
     "TopicAdherence",
