@@ -135,3 +135,27 @@ def test_rejects_ambiguous_plans_and_invalid_traces(changes):
     sample = {**PLAN, "user_input": [turn(RECEIPT)], "finalized": True}
     with pytest.raises(ValueError):
         ToolCallPathAdherence().score(**{**sample, **changes})
+
+
+@pytest.mark.parametrize("expected,actual", [(1, True), (0, False), ([1], [True])])
+def test_boolean_does_not_satisfy_numeric_lookup(expected, actual):
+    required = ToolCall(name="lookup", args={"id": expected})
+    other = ToolCall(name="lookup", args={"id": actual})
+    score = ToolCallPathAdherence().score(
+        required_steps={"record": required}, user_input=[turn(other)], finalized=True
+    )
+    assert score.value == 0
+    assert score.traces["output"]["premature_termination"]
+    assert score.traces["output"]["extra_call_indices"] == [0]
+
+
+def test_boolean_and_numeric_steps_are_distinct_even_in_repeat_detection():
+    flag = ToolCall(name="lookup", args={"value": True})
+    number = ToolCall(name="lookup", args={"value": 1})
+    result = ToolCallPathAdherence().score(
+        required_steps={"flag": flag, "number": number},
+        user_input=[turn(flag), turn(number), turn(flag)],
+        finalized=True,
+    )
+    assert result.value == 1
+    assert result.traces["output"]["repeated_call_indices"] == [2]

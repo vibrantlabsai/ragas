@@ -395,3 +395,13 @@ class TestToolCallF1Collections:
             reference_tool_calls=ref_tool_calls,
         )
         assert result.value == 1.0
+
+
+def test_boolean_and_numeric_arguments_are_distinct(tool_call_f1):
+    expected = ToolCall(name="lookup", args={"id": 1})
+    actual = ToolCall(name="lookup", args={"id": True})
+    result = tool_call_f1.score(
+        user_input=[AIMessage(content="", tool_calls=[actual])],
+        reference_tool_calls=[expected],
+    )
+    assert result.value == 0
