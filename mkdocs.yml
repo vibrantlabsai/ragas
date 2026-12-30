@@ -121,6 +121,7 @@ nav:
             - Evaluate a New LLM: howtos/applications/benchmark_llm.md
           - Agent Evaluation:
             - Evaluate a Text-to-SQL Agent: howtos/applications/text2sql.md
+            - Check reviewer agreement: howtos/applications/reviewer_agreement.md
             - Align an LLM as a Judge: howtos/applications/align-llm-as-judge.md
           - RAG Evaluation:
             - Evaluate and Improve a RAG App: howtos/applications/evaluate-and-improve-rag.md
