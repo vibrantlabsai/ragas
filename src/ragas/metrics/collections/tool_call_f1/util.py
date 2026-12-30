@@ -17,6 +17,9 @@ def make_hashable(obj: t.Any) -> t.Any:
     Returns:
         A hashable representation of the object
     """
+    if isinstance(obj, bool):
+        # Python treats True and False as 1 and 0, unlike JSON tool arguments.
+        return (bool, obj)
     if isinstance(obj, dict):
         # Convert dict to frozenset of (key, hashable_value) tuples
         return frozenset((k, make_hashable(v)) for k, v in obj.items())
@@ -27,7 +30,7 @@ def make_hashable(obj: t.Any) -> t.Any:
         # Convert set to frozenset of hashable items
         return frozenset(make_hashable(item) for item in obj)
     else:
-        # Primitive types (str, int, float, bool, None) are already hashable
+        # Primitive types (str, int, float, None) are already hashable
         return obj
 
 

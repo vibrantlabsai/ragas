@@ -46,6 +46,7 @@ from ragas.metrics.collections.sql_semantic_equivalence import SQLSemanticEquiva
 from ragas.metrics.collections.summary_score import SummaryScore
 from ragas.metrics.collections.tool_call_accuracy import ToolCallAccuracy
 from ragas.metrics.collections.tool_call_f1 import ToolCallF1
+from ragas.metrics.collections.tool_call_path_adherence import ToolCallPathAdherence
 from ragas.metrics.collections.topic_adherence import TopicAdherence
 
 __all__ = [
@@ -83,6 +84,7 @@ __all__ = [
     "AgentGoalAccuracyWithoutReference",
     "ToolCallAccuracy",
     "ToolCallF1",
+    "ToolCallPathAdherence",
     "TopicAdherence",
     # Rubric metrics
     "DomainSpecificRubrics",
