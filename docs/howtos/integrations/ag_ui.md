@@ -349,6 +349,26 @@ An interactive walkthrough notebook is also available at `howtos/integrations/ag
 - **`convert_messages_snapshot(snapshot, metadata=False)`** - Convert AG-UI message snapshots to Ragas messages
 - **`convert_messages_to_ag_ui(messages)`** - Convert Ragas messages to AG-UI format
 
+#### Replay a conversation with tool results
+
+When parallel tools finish out of order, collect the history with `metadata=True`.
+This keeps the assistant's ordered `tool_call_ids` and each result's `tool_call_id`
+so the endpoint can link each result to the right call, even for repeated calls to
+the same tool.
+
+```python
+from ragas.integrations.ag_ui import call_ag_ui_endpoint, convert_to_ragas_messages
+from ragas.messages import HumanMessage
+
+history = convert_to_ragas_messages(events, metadata=True)
+history.append(HumanMessage(content="Which city was warmer?"))
+next_events = await call_ag_ui_endpoint(endpoint_url, history, thread_id=thread_id)
+```
+
+For a history you construct without IDs, put consecutive tool results in call
+order. A new user or assistant message ends that group. The converter logs and
+skips a result with no matching pending call.
+
 ### Extraction Helpers
 
 - **`extract_response(messages)`** - Extract concatenated AI response text
