@@ -142,6 +142,42 @@ score = await scorer.multi_turn_ascore(sample)
 
 
 
+## Risk and coverage at confidence thresholds
+
+An agent can defer low-confidence decisions for review. To see how much work
+it could handle at a given error rate, collect a confidence score in [0, 1]
+and an independently verified correctness label for **every** prediction,
+including cases you would defer. Higher confidence means more likely correct.
+
+```python
+from ragas.metrics.collections import RiskCoverageArea
+
+result = RiskCoverageArea().score(
+    confidences=[0.9, 0.6, 0.6, 0.2],
+    correct=[True, False, True, False],
+)
+curve = result.traces["output"]["curve"]
+assert curve[1]["coverage"] == 0.75
+assert curve[1]["risk"] == 1 / 3
+```
+
+A threshold accepts every prediction with confidence at least that high.
+Coverage is the accepted fraction of the cohort. Risk is the error fraction
+among accepted predictions. At 0.9 this example accepts one correct prediction.
+Lowering the threshold to 0.6 admits both tied cases at once. One of the three
+accepted predictions is wrong. At full coverage, two of four are wrong.
+
+The score is the sum of each increase in coverage times the risk **after**
+that increase. Here it is `0.25 × 0 + 0.5 × 1/3 + 0.25 × 1/2 ≈ 0.292`.
+Lower is better. This right-endpoint convention gives a single block of tied
+predictions its overall error rate. It never evaluates a threshold that splits
+a tie.
+
+Pass one nonempty cohort per call with the two lists in matching order. Use
+the curve to inspect specific operating points. Choose thresholds on validation
+data and measure their performance on a separate test set. The area measures
+selective prediction performance and cannot tell you if scores are calibrated.
+
 ## Tool call Accuracy
 
 `ToolCallAccuracy` measures how accurately an LLM agent invokes tools compared to expected tool calls. It evaluates both the sequence of tool calls and the accuracy of their arguments. This metric is particularly useful for validating that agents call the right tools with the right parameters in multi-step workflows.
@@ -506,42 +542,6 @@ scorer = ToolCallF1()
 score = await scorer.multi_turn_ascore(sample)
 ```
 
-
-## Risk and coverage at confidence thresholds
-
-An agent can defer low-confidence decisions for review. To see how much work
-it could handle at a given error rate, collect a confidence score in [0, 1]
-and an independently verified correctness label for **every** prediction,
-including cases you would defer. Higher confidence means more likely correct.
-
-```python
-from ragas.metrics.collections import RiskCoverageArea
-
-result = RiskCoverageArea().score(
-    confidences=[0.9, 0.6, 0.6, 0.2],
-    correct=[True, False, True, False],
-)
-curve = result.traces["output"]["curve"]
-assert curve[1]["coverage"] == 0.75
-assert curve[1]["risk"] == 1 / 3
-```
-
-A threshold accepts every prediction with confidence at least that high.
-Coverage is the accepted fraction of the cohort. Risk is the error fraction
-among accepted predictions. At 0.9 this example accepts one correct prediction.
-Lowering the threshold to 0.6 admits both tied cases at once. One of the three
-accepted predictions is wrong. At full coverage, two of four are wrong.
-
-The score is the sum of each increase in coverage times the risk **after**
-that increase. Here it is `0.25 × 0 + 0.5 × 1/3 + 0.25 × 1/2 ≈ 0.292`.
-Lower is better. This right-endpoint convention gives a single block of tied
-predictions its overall error rate. It never evaluates a threshold that splits
-a tie.
-
-Pass one nonempty cohort per call with the two lists in matching order. Use
-the curve to inspect specific operating points. Choose thresholds on validation
-data and measure their performance on a separate test set. The area measures
-selective prediction performance and cannot tell you if scores are calibrated.
 
 ## Agent Goal Accuracy
 
