@@ -141,6 +141,55 @@ Let's examine how noise sensitivity in relevant context was calculated:
 This results in a noise sensitivity score of 0.333, indicating that one out of three claims in the answer was incorrect.
 
 
+## Decisions across an evidence sequence
+
+Use `EvidenceSequenceStability` when an agent makes a categorical decision
+after each new item. Run the same case with fixed model settings and a
+fresh history for each variant. Each pair contains a unique evidence ID
+and the decision **after** adding that item. Use non-blank strings.
+
+```python
+from ragas.metrics.collections import EvidenceSequenceStability
+
+reference = [("a", "hold"), ("b", "ship"), ("c", "ship")]
+result = EvidenceSequenceStability().score(
+    reference=reference,
+    baseline=[("a", "hold"), ("b", "ship"), ("c", "ship")],
+    reordered=[("b", "hold"), ("a", "hold"), ("c", "ship")],
+    with_distractors=[("a", "hold"), ("b", "ship"), ("x", "hold"), ("c", "ship")],
+)
+details = result.traces["output"]
+assert result.value == 1
+assert details["order"]["compared_rounds"] == [2, 3]
+assert details["order"]["changed_rounds"] == [2]
+assert details["distractor"]["changed_rounds"] == [3]
+assert not details["distractor"]["final_changed"]
+```
+
+The reference and baseline must use the same ordered IDs for at least
+two rounds. The score is the fraction of adjacent pairs where **both**
+baseline labels match the reference. A justified change earns full credit.
+An incorrect middle round affects both neighboring pairs. The trace marks
+a regression when a correct label becomes incorrect while the expected
+label stays the same.
+
+The optional variants measure sensitivity separately from correctness.
+Round numbers are one-based within each variant. Sensitivity is the share
+of compared rounds with a different decision from the baseline. It can be
+zero even for a consistently wrong agent.
+
+- **Order** requires a different permutation of the same IDs. Compare
+  only after the order diverges and both runs have seen the same set.
+  In the example the first round is skipped.
+- **Distractor** keeps all baseline IDs in order and inserts items you
+  have verified are irrelevant. After the first insertion, compare each
+  decision to the baseline at the latest original item. Leading noise
+  has no comparison until the first original item arrives. This captures
+  both immediate and lingering differences.
+
+Use repeated runs to check model variability before attributing a difference
+to the evidence. The metric takes recorded labels and makes no model calls.
+
 ## Legacy Metrics API
 
 The following examples use the legacy metrics API pattern. For new projects, we recommend using the collections-based API shown above.
