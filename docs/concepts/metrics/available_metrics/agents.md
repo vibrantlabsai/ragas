@@ -507,6 +507,58 @@ score = await scorer.multi_turn_ascore(sample)
 ```
 
 
+## Tool call path adherence
+
+Use `ToolCallPathAdherence` when several tool sequences are valid but
+some steps depend on others. For example, a reviewer can retrieve a
+receipt and a delivery record in either order. Comparing them requires
+both records from earlier turns.
+
+```python
+from ragas.messages import AIMessage, ToolCall
+from ragas.metrics.collections import ToolCallPathAdherence
+
+receipt = ToolCall(name="lookup", args={"kind": "receipt"})
+delivery = ToolCall(name="lookup", args={"kind": "delivery"})
+compare = ToolCall(name="compare", args={"field": "recipient"})
+
+result = ToolCallPathAdherence().score(
+    required_steps={"receipt": receipt, "delivery": delivery, "compare": compare},
+    prerequisites={"compare": ["receipt", "delivery"]},
+    user_input=[
+        AIMessage(content="", tool_calls=[receipt]),
+        AIMessage(content="", tool_calls=[receipt]),
+        AIMessage(content="", tool_calls=[compare]),
+    ],
+    finalized=True,
+)
+details = result.traces["output"]
+assert result.value == 1 / 3
+assert details["repeated_call_indices"] == [1]
+assert details["missing_steps"] == ["delivery"]
+assert details["unmet_steps"] == ["delivery", "compare"]
+assert details["premature_termination"]
+```
+
+The score is the fraction of required steps completed in a valid order.
+Give each step a unique tool name and argument combination. Steps without
+prerequisites can run in parallel. Calls in a single AI message cannot
+unlock each other. A later retry can earn credit once its prerequisites
+are complete. Extra calls leave coverage unchanged.
+
+Pass a trace ending at the decision point. Set `finalized=False` for
+work in progress. Only a finalized trace with unmet steps triggers the
+early-stop flag. Missing steps were never attempted. Unmet steps also
+include calls that failed or ran too early without a valid retry.
+
+Call indices start at zero across all AI messages. Supply known failures
+in `failed_call_indices` because the metric does not interpret tool output.
+It flags a potential repeat when the same call recurs with the same
+outstanding prerequisites. Failed attempts do not count as repeats or
+establish a prior success. The repeat rate divides flagged calls by all
+attempts and is `None` for an empty trace. Review these flags in context,
+especially when the underlying data can change.
+
 ## Agent Goal Accuracy
 
 
