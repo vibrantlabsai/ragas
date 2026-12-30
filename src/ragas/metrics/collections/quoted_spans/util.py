@@ -5,6 +5,26 @@ from __future__ import annotations
 import re
 import typing as t
 
+# A straight quote after whitespace may start the next quotation. Do not
+# use it to close an unfinished quote on a previous line.
+_DOUBLE_QUOTES = re.compile(r'“[^“”"]*”|"[^“”"\n]*"|"[^“”"]*(?<!\s)"')
+_HAN = r"[\u3400-\u4dbf\u4e00-\u9fff]"
+_HAN_WRAP = re.compile(rf"(?<={_HAN})[ \t]*\r?\n[ \t]*(?={_HAN})")
+
+
+def _unwrap_double_quote(match: re.Match[str]) -> str:
+    """Join wrapped lines only inside a complete, single-paragraph quote."""
+    quote = match.group()
+    if "\n" not in quote:
+        return quote
+    lines = [line.strip() for line in quote[1:-1].split("\n")]
+    if not all(lines):
+        return quote
+    # A line break between Han characters is not a word separator.
+    text = _HAN_WRAP.sub("", "\n".join(lines)).replace("\n", " ")
+    return quote[0] + text + quote[-1]
+
+
 QUOTE_RE = re.compile(
     r'["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4](.*?)["\u201c\u201d\u201e\u201f\'\u2018\u2019`\u00b4]'
 )
@@ -28,6 +48,8 @@ def extract_quoted_spans(answer: str, min_len: int = 3) -> t.List[str]:
         A list of quoted spans (strings) that meet the minimum length requirement.
     """
     spans: t.List[str] = []
+    if "\n" in answer:
+        answer = _DOUBLE_QUOTES.sub(_unwrap_double_quote, answer)
     for match in QUOTE_RE.finditer(answer):
         span = (match.group(1) or "").strip()
         if len(span.split()) >= min_len:
@@ -54,6 +76,8 @@ def count_matched_spans(
     if not spans:
         return 0, 0
 
+    # A source can wrap at a different character than the quoted answer.
+    sources = [_HAN_WRAP.sub("", s) if "\n" in s else s for s in sources]
     joined_sources = " ".join(sources)
     normalized_sources = normalize_text(joined_sources) if casefold else joined_sources
 
