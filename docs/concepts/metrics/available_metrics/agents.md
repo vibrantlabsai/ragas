@@ -666,3 +666,45 @@ sample = MultiTurnSample(
 scorer = AgentGoalAccuracyWithReference(llm=evaluator_llm)
 score = await scorer.multi_turn_ascore(sample)
 ```
+
+## Decision revision accuracy
+
+Does an agent revise its decision when new evidence warrants a change?
+Run each case twice, keeping the task and model settings fixed. Add the
+evidence only to the second run. Include control cases where the extra
+information should leave the decision unchanged. Ask reviewers to label
+the first version before seeing the update, then label the second version.
+
+`DecisionRevisionAccuracy` pairs exact, case-sensitive labels by case ID.
+Both labels must match their references for a case to earn credit.
+For example, a corrected address might let an agent ship a parcel,
+while an unrelated note should leave the parcel on hold.
+
+```python
+from ragas.metrics.collections import DecisionRevisionAccuracy
+
+result = DecisionRevisionAccuracy().score(
+    reference_before={"a": "hold", "b": "hold", "c": "hold", "d": "hold"},
+    reference_after={"a": "ship", "b": "hold", "c": "ship", "d": "hold"},
+    predicted_before={"a": "hold", "b": "hold", "c": "hold", "d": "ship"},
+    predicted_after={"d": "hold", "c": "hold", "b": "hold", "a": "ship"},
+)
+details = result.traces["output"]
+assert result.value == 2 / 4
+assert details["final_accuracy"] == 3 / 4
+assert details["missed_revision_ids"] == ["c"]
+assert details["initial_mismatch_ids"] == ["d"]
+```
+
+Both reference mappings must have the same non-empty set of IDs. Missing
+predictions (absent keys or `None`) count as incomplete pairs and earn no
+pair credit. Extra IDs are listed separately. Each complete pair with a
+wrong starting label counts as an initial mismatch, even when the final
+label is correct. For a correct starting label, the trace distinguishes
+missed changes, unnecessary changes and changes to a wrong third label.
+
+`revision_accuracy` and `retention_accuracy` measure exact pair accuracy
+within the cases that should change and stay stable, respectively. An
+empty group returns `None`. `final_accuracy` scores the second run alone.
+These scores measure agreement with the annotations. They cannot establish
+which evidence caused a particular decision.
