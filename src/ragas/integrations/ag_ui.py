@@ -233,20 +233,30 @@ class AGUIEventCollector:
             self._ToolCallChunkEvent,
         ) = _import_ag_ui_core()
 
-    def _get_pending_tool_calls(self) -> Optional[List[ToolCall]]:
-        """
-        Retrieve and clear any completed tool calls waiting to be attached to a message.
+    def _attach_tool_calls(
+        self, message: AIMessage, result_id: Optional[str] = None
+    ) -> AIMessage:
+        """Drain completed calls and their IDs together, in the same order."""
+        if not self._completed_tool_calls:
+            if message.tool_calls or result_id is None:
+                return message
+            logger.warning(
+                "Tool result has no preceding call. Creating a synthetic tool call."
+            )
+            self._completed_tool_calls[result_id] = ToolCall(
+                name="unknown_tool", args={}
+            )
 
-        Returns
-        -------
-        Optional[List[ToolCall]]
-            List of pending tool calls if any exist, None otherwise.
-        """
-        if self._completed_tool_calls:
-            tool_calls = list(self._completed_tool_calls.values())
-            self._completed_tool_calls.clear()
-            return tool_calls
-        return None
+        metadata = message.metadata
+        if self.include_metadata:
+            metadata = dict(metadata or {})
+            metadata["tool_call_ids"] = [
+                *metadata.get("tool_call_ids", []),
+                *self._completed_tool_calls,
+            ]
+        calls = [*(message.tool_calls or []), *self._completed_tool_calls.values()]
+        self._completed_tool_calls.clear()
+        return AIMessage(content=message.content, metadata=metadata, tool_calls=calls)
 
     def process_event(self, event: Any) -> None:
         """
@@ -358,12 +368,8 @@ class AGUIEventCollector:
 
         # Convert to appropriate Ragas message type
         if role == "assistant":
-            # Check if there are completed tool calls for this message
-            # Tool calls are associated by being emitted before the message end
-            tool_calls = self._get_pending_tool_calls()
-
             self.messages.append(
-                AIMessage(content=content, tool_calls=tool_calls, metadata=metadata)
+                self._attach_tool_calls(AIMessage(content=content, metadata=metadata))
             )
         elif role == "user":
             self.messages.append(HumanMessage(content=content, metadata=metadata))
@@ -431,72 +437,18 @@ class AGUIEventCollector:
                 ai_msg_idx = i
                 break
 
-        # Ensure the AIMessage has tool_calls
-        if ai_msg_idx is not None:
-            ai_msg_candidate = self.messages[ai_msg_idx]
-
-            if not isinstance(ai_msg_candidate, AIMessage):
-                logger.warning(
-                    "Expected AIMessage when handling tool call result, "
-                    f"received {type(ai_msg_candidate).__name__}"
-                )
-                return
-
-            ai_msg = ai_msg_candidate
-
-            # If it doesn't have tool_calls, we need to add them
-            if ai_msg.tool_calls is None or len(ai_msg.tool_calls) == 0:
-                # Check if there are unclaimed tool calls
-                if self._completed_tool_calls:
-                    # Attach unclaimed tool calls
-                    new_tool_calls = list(self._completed_tool_calls.values())
-                    self.messages[ai_msg_idx] = AIMessage(
-                        content=ai_msg.content,
-                        metadata=ai_msg.metadata,
-                        tool_calls=new_tool_calls,
-                    )
-                    self._completed_tool_calls.clear()
-                else:
-                    # No unclaimed tool calls, create a synthetic one
-                    # This can happen if tool calls were already attached but lost somehow
-                    logger.warning(
-                        f"ToolCallResult for {event.tool_call_id} but preceding AIMessage "
-                        f"has no tool_calls. Creating synthetic tool call."
-                    )
-                    synthetic_tool_call = ToolCall(
-                        name="unknown_tool",  # We don't have the tool name
-                        args={},
-                    )
-                    self.messages[ai_msg_idx] = AIMessage(
-                        content=ai_msg.content,
-                        metadata=ai_msg.metadata,
-                        tool_calls=[synthetic_tool_call],
-                    )
-            elif self._completed_tool_calls:
-                # AIMessage already has tool_calls, but there are unclaimed ones
-                # Append them
-                existing_tool_calls = ai_msg.tool_calls or []
-                new_tool_calls = list(self._completed_tool_calls.values())
-                self.messages[ai_msg_idx] = AIMessage(
-                    content=ai_msg.content,
-                    metadata=ai_msg.metadata,
-                    tool_calls=existing_tool_calls + new_tool_calls,
-                )
-                self._completed_tool_calls.clear()
-        else:
-            # No AIMessage found at all - create one
+        if ai_msg_idx is None:
             logger.warning(
                 "ToolCallResult received but no AIMessage found. Creating synthetic AIMessage."
             )
-            if self._completed_tool_calls:
-                new_tool_calls = list(self._completed_tool_calls.values())
-            else:
-                new_tool_calls = [ToolCall(name="unknown_tool", args={})]
+            self.messages.append(AIMessage(content=""))
+            ai_msg_idx = len(self.messages) - 1
 
-            self.messages.append(
-                AIMessage(content="", metadata=None, tool_calls=new_tool_calls)
+        message = self.messages[ai_msg_idx]
+        if isinstance(message, AIMessage):
+            self.messages[ai_msg_idx] = self._attach_tool_calls(
+                message, event.tool_call_id
             )
-            self._completed_tool_calls.clear()
 
         metadata = None
         if self.include_metadata:
@@ -541,11 +493,8 @@ class AGUIEventCollector:
 
         # Convert to appropriate Ragas message type
         if role == "assistant":
-            # Check if there are completed tool calls for this message
-            tool_calls = self._get_pending_tool_calls()
-
             self.messages.append(
-                AIMessage(content=content, tool_calls=tool_calls, metadata=metadata)
+                self._attach_tool_calls(AIMessage(content=content, metadata=metadata))
             )
         elif role == "user":
             self.messages.append(HumanMessage(content=content, metadata=metadata))
@@ -619,7 +568,7 @@ class AGUIEventCollector:
         for msg in event.messages:
             content = str(getattr(msg, "content", ""))
 
-            metadata = None
+            metadata: Optional[Dict[str, Any]] = None
             if self.include_metadata:
                 metadata = {"source": "messages_snapshot"}
                 if hasattr(msg, "id"):
@@ -643,12 +592,16 @@ class AGUIEventCollector:
                                 args=t.cast(Dict[str, Any], raw_args),
                             )
                         )
+                if metadata is not None and msg.tool_calls:
+                    metadata["tool_call_ids"] = [call.id for call in msg.tool_calls]
                 self.messages.append(
                     AIMessage(content=content, tool_calls=tool_calls, metadata=metadata)
                 )
             elif isinstance(msg, UserMessage):
                 self.messages.append(HumanMessage(content=content, metadata=metadata))
             elif isinstance(msg, AGUIToolMessage):
+                if metadata is not None:
+                    metadata["tool_call_id"] = msg.tool_call_id
                 self.messages.append(ToolMessage(content=content, metadata=metadata))
             else:
                 logger.debug(
@@ -847,6 +800,32 @@ def convert_messages_snapshot(
     return collector.get_messages()
 
 
+def _replay_call_ids(
+    message: AIMessage, index: int, first_result: Optional[ToolMessage]
+) -> List[str]:
+    """Prefer the original IDs so parallel tools can finish out of order."""
+    calls = message.tool_calls or []
+    ids = (message.metadata or {}).get("tool_call_ids")
+    if ids is None:
+        # Older traces kept the ID only on the result. With one call the
+        # association is unambiguous even without assistant metadata.
+        if len(calls) == 1 and first_result is not None:
+            key = (first_result.metadata or {}).get("tool_call_id")
+            if isinstance(key, str) and key:
+                return [key]
+        return [f"tc-{index}-{i}" for i in range(len(calls))]
+    if (
+        not isinstance(ids, list)
+        or len(ids) != len(calls)
+        or not all(isinstance(key, str) and key for key in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise ValueError(
+            "tool_call_ids must contain one unique nonempty ID per tool call"
+        )
+    return ids
+
+
 def convert_messages_to_ag_ui(
     messages: List[Union[HumanMessage, AIMessage, ToolMessage]],
 ) -> List[Any]:
@@ -858,6 +837,10 @@ def convert_messages_to_ag_ui(
     - HumanMessage → UserMessage
     - AIMessage → AssistantMessage (with tool_calls if present)
     - ToolMessage → ToolMessage (AG-UI format)
+
+    Use metadata=True when collecting traces to retain tool call IDs and
+    support results arriving out of order. Without IDs, consecutive tool
+    results are matched in call order. Unmatched results are logged and skipped.
 
     Parameters
     ----------
@@ -885,6 +868,7 @@ def convert_messages_to_ag_ui(
             AssistantMessage,
             FunctionCall,
             ToolCall as AGUIToolCall,
+            ToolMessage as AGUIToolMessage,
             UserMessage,
         )
     except ImportError as e:
@@ -893,10 +877,13 @@ def convert_messages_to_ag_ui(
             "Install it with: pip install ag-ui-protocol"
         ) from e
 
-    ag_ui_messages = []
+    ag_ui_messages: List[Any] = []
+    pending: Dict[str, None] = {}
 
     for idx, msg in enumerate(messages):
         msg_id = str(idx + 1)
+        if not isinstance(msg, ToolMessage):
+            pending.clear()
 
         if isinstance(msg, HumanMessage):
             ag_ui_messages.append(UserMessage(id=msg_id, content=msg.content))
@@ -905,9 +892,14 @@ def convert_messages_to_ag_ui(
             # Convert Ragas ToolCall to AG-UI ToolCall format
             tool_calls = None
             if msg.tool_calls:
+                following = messages[idx + 1] if idx + 1 < len(messages) else None
+                call_ids = _replay_call_ids(
+                    msg, idx, following if isinstance(following, ToolMessage) else None
+                )
+                pending = dict.fromkeys(call_ids)
                 tool_calls = [
                     AGUIToolCall(
-                        id=f"tc-{idx}-{tc_idx}",
+                        id=call_id,
                         function=FunctionCall(
                             name=tc.name,
                             arguments=json.dumps(tc.args)
@@ -915,7 +907,7 @@ def convert_messages_to_ag_ui(
                             else tc.args,
                         ),
                     )
-                    for tc_idx, tc in enumerate(msg.tool_calls)
+                    for call_id, tc in zip(call_ids, msg.tool_calls)
                 ]
 
             ag_ui_messages.append(
@@ -925,14 +917,18 @@ def convert_messages_to_ag_ui(
             )
 
         elif isinstance(msg, ToolMessage):
-            # Note: AG-UI ToolMessage requires toolCallId which Ragas ToolMessage doesn't have.
-            # ToolMessage is typically sent FROM agent, not TO agent in initial conversation.
-            # For now, we skip ToolMessage in the conversion.
-            logger.warning(
-                "Skipping ToolMessage in AG-UI conversion - ToolMessage is typically "
-                "sent from agent, not to agent"
+            call_id = (msg.metadata or {}).get("tool_call_id")
+            if call_id is None:
+                call_id = next(iter(pending), None)
+            if not isinstance(call_id, str) or call_id not in pending:
+                logger.warning(
+                    "Skipping ToolMessage with no matching pending tool call"
+                )
+                continue
+            del pending[call_id]
+            ag_ui_messages.append(
+                AGUIToolMessage(id=msg_id, content=msg.content, tool_call_id=call_id)
             )
-            continue
 
     return ag_ui_messages
 
@@ -1046,7 +1042,7 @@ async def call_ag_ui_endpoint(
         async with client.stream(
             "POST",
             endpoint_url,
-            json=payload.model_dump(exclude_none=True),
+            json=payload.model_dump(by_alias=True, exclude_none=True),
             headers=headers,
         ) as response:
             response.raise_for_status()
