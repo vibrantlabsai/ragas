@@ -130,6 +130,19 @@ class TestCreateNanoId:
         for char in nano_id:
             assert char.isalnum(), f"Non-alphanumeric character found: {char}"
 
+    def test_create_nano_id_size_beyond_single_uuid(self):
+        """Test sizes longer than one UUID's ~22 base62 characters."""
+        for size in [22, 30, 50]:
+            nano_id = create_nano_id(size=size)
+            assert len(nano_id) == size
+            assert nano_id.isalnum()
+
+    @pytest.mark.parametrize("size", [0, -1])
+    def test_create_nano_id_invalid_size(self, size):
+        """Test that non-positive sizes are rejected."""
+        with pytest.raises(ValueError, match="size must be at least one"):
+            create_nano_id(size=size)
+
 
 class TestAsyncToSync:
     """Test cases for the async_to_sync function."""

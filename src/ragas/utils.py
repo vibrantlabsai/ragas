@@ -643,19 +643,26 @@ def find_git_root(start_path: t.Union[str, Path, None] = None) -> Path:
 
 def create_nano_id(size: int = 12) -> str:
     """Generate a short unique identifier."""
+    if size < 1:
+        raise ValueError("size must be at least one")
+
     # Define characters to use (alphanumeric)
     alphabet = string.ascii_letters + string.digits
 
-    # Generate UUID and convert to int
-    uuid_int = t.cast(int, uuid.uuid4().int)
-
-    # Convert to base62
+    # A single UUID only encodes ~22 base62 characters, so keep
+    # appending UUID chunks until the requested size is reached.
     result = ""
-    while uuid_int:
-        uuid_int, remainder = divmod(uuid_int, len(alphabet))
-        result = alphabet[remainder] + result
+    while len(result) < size:
+        uuid_int = t.cast(int, uuid.uuid4().int)
 
-    # Pad if necessary and return desired length
+        # Convert to base62
+        chunk = ""
+        while uuid_int:
+            uuid_int, remainder = divmod(uuid_int, len(alphabet))
+            chunk = alphabet[remainder] + chunk
+
+        result += chunk
+
     return result[:size]
 
 
