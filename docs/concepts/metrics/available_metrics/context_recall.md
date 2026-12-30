@@ -50,6 +50,35 @@ Context Recall Score: 1.0
     )
     ```
 
+## Context span recall
+
+Use `ContextSpanRecall` when reviewers have marked exact excerpts that a
+retriever should find. Supply one excerpt per entry in `reference_contexts`.
+The score is the fraction of distinct excerpts found in the retrieved
+passages. Matching works without a tokenizer, including for Chinese text.
+
+```python
+from ragas.metrics.collections import ContextSpanRecall
+
+result = ContextSpanRecall().score(
+    reference_contexts=["订单已取消", "款项已退回", "包裹已签收"],
+    retrieved_contexts=["物流记录显示包裹已签收。", "订单已取消，款项尚未退回。"],
+)
+print(result.reason)  # Matched 2/3 distinct reference spans
+print(result.traces["output"]["missing_reference_indices"])  # [1]
+```
+
+The passages contain the cancellation and delivery excerpts. The refund
+excerpt is missing. Each entry in `result.traces["output"]["matches"]`
+pairs a zero-based `reference_index` with the first matching `retrieved_index`.
+Duplicates use the first original index.
+
+Matching collapses whitespace and preserves case. An excerpt must occur
+within one passage. An empty retrieval scores zero. Supply at least one
+reference and avoid blank entries. This metric checks literal text, so
+use the LLM-based metric above when you need to evaluate paraphrases
+or whether the context supports a claim.
+
 ## LLM Based Context Recall (Legacy API)
 
 !!! warning "Legacy API"

@@ -26,7 +26,7 @@ from ragas.metrics.collections.context_precision import (
     ContextPrecisionWithReference,
     ContextUtilization,
 )
-from ragas.metrics.collections.context_recall import ContextRecall
+from ragas.metrics.collections.context_recall import ContextRecall, ContextSpanRecall
 from ragas.metrics.collections.context_relevance import ContextRelevance
 from ragas.metrics.collections.datacompy_score import DataCompyScore
 from ragas.metrics.collections.domain_specific_rubrics import (
@@ -62,6 +62,7 @@ __all__ = [
     "ContextPrecisionWithReference",
     "ContextPrecisionWithoutReference",
     "ContextRelevance",
+    "ContextSpanRecall",
     "ContextUtilization",
     "DistanceMeasure",
     "ExactMatch",
