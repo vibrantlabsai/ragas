@@ -275,7 +275,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
                 response = self._get_client().chat(chat_details)
 
                 generation = Generation(text=self._extract_text(response))
-                generations.append([generation])
+                generations.append(generation)
 
             # Track usage
             track(
@@ -288,7 +288,8 @@ class OCIGenAIWrapper(BaseRagasLLM):
                 )
             )
 
-            return LLMResult(generations=generations)
+            # One prompt, so all completions go in a single inner list
+            return LLMResult(generations=[generations])
 
         except Exception as e:
             logger.error(f"Error generating text with OCI Gen AI: {e}")
@@ -323,7 +324,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
                 )
 
                 generation = Generation(text=self._extract_text(response))
-                generations.append([generation])
+                generations.append(generation)
 
             # Track usage
             track(
@@ -336,7 +337,8 @@ class OCIGenAIWrapper(BaseRagasLLM):
                 )
             )
 
-            return LLMResult(generations=generations)
+            # One prompt, so all completions go in a single inner list
+            return LLMResult(generations=[generations])
 
         except Exception as e:
             logger.error(f"Error generating text with OCI Gen AI: {e}")

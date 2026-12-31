@@ -12,10 +12,13 @@ pytest.importorskip("oci")
 from oci import generative_ai_inference, util  # noqa: E402
 from oci.response import Response  # noqa: E402
 
+from ragas import SingleTurnSample  # noqa: E402
+from ragas.embeddings import BaseRagasEmbeddings  # noqa: E402
 from ragas.llms.oci_genai_wrapper import (  # noqa: E402
     OCIGenAIWrapper,
     oci_genai_factory,
 )
+from ragas.metrics._answer_relevance import ResponseRelevancy  # noqa: E402
 
 models = generative_ai_inference.models
 
@@ -239,15 +242,50 @@ class TestOCIGenAIWrapper:
         assert result.generations[0][0].text == "Generated text"
 
     def test_generate_text_multiple_completions(self, oci_wrapper, mock_oci_client):
-        """Test multiple completions generation."""
-        mock_oci_client.chat.return_value = cohere_response("Generated text")
+        """All completions for a prompt belong to that prompt's generation list."""
+        mock_oci_client.chat.side_effect = [cohere_response(text) for text in "abc"]
 
         prompt = StringPromptValue(text="Test prompt")
         result = oci_wrapper.generate_text(prompt, n=3, temperature=0.5)
 
-        assert isinstance(result, LLMResult)
-        assert len(result.generations) == 3
+        assert [[g.text for g in gens] for gens in result.generations] == [
+            ["a", "b", "c"]
+        ]
         assert mock_oci_client.chat.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_agenerate_text_multiple_completions(
+        self, oci_wrapper, mock_oci_client
+    ):
+        """The async path groups completions the same way as the sync path."""
+        mock_oci_client.chat.side_effect = [cohere_response(text) for text in "abc"]
+
+        prompt = StringPromptValue(text="Test prompt")
+        result = await oci_wrapper.agenerate_text(prompt, n=3, temperature=0.5)
+
+        assert [[g.text for g in gens] for gens in result.generations] == [
+            ["a", "b", "c"]
+        ]
+
+    @pytest.mark.asyncio
+    async def test_answer_relevancy_uses_every_completion(
+        self, oci_wrapper, mock_oci_client
+    ):
+        """Answer relevancy scores one generated question per completion."""
+        mock_oci_client.chat.side_effect = [
+            cohere_response(f'{{"question": "{text}?", "noncommittal": 0}}')
+            for text in "abc"
+        ]
+        embeddings = create_autospec(BaseRagasEmbeddings, instance=True)
+        embeddings.embed_query.return_value = [1.0, 0.0]
+        embeddings.embed_documents.side_effect = lambda texts: [[1.0, 0.0]] * len(texts)
+        metric = ResponseRelevancy(llm=oci_wrapper, embeddings=embeddings, strictness=3)
+
+        await metric.single_turn_ascore(
+            SingleTurnSample(user_input="Question?", response="Answer")
+        )
+
+        embeddings.embed_documents.assert_called_once_with(["a?", "b?", "c?"])
 
     def test_empty_choices_raises(self, generic_wrapper, mock_oci_client):
         """A response without text must fail rather than score a repr."""
