@@ -147,3 +147,33 @@ my_batch_size = 10
 scorer = FaithfulnesswithHHEM(device=my_device, batch_size=my_batch_size)
 await scorer.single_turn_ascore(sample)
 ```
+
+## Citation links by claim
+
+A response can cite all the correct documents but attach them to the wrong
+claims. If you have exhaustive annotations for which source IDs each claim
+must cite, use `CitationF1` to check the links. Assign stable claim IDs across
+the reference and response before scoring.
+
+```python
+from ragas.metrics.collections import CitationF1
+
+result = CitationF1().score(
+    reference_citations={"price": ["invoice"], "arrival": ["receipt"]},
+    response_citations={"price": ["invoice"], "arrival": ["invoice"]},
+)
+assert result.value == 0.5
+assert result.traces["output"]["missing_links"] == [["arrival", "receipt"]]
+assert result.traces["output"]["unexpected_links"] == [["arrival", "invoice"]]
+```
+
+The score is twice the number of matched links divided by the total number
+of reference and response links. Each distinct (claim ID, source ID) pair
+counts once per side. IDs are case-sensitive. A source can support several
+claims. Repeating a citation on one claim adds no credit. An empty response
+scores zero and the reference must contain at least one link.
+
+Use opaque IDs since the trace records missing and unexpected pairs. This
+metric assumes every listed link is required and extra links are unexpected.
+It does not infer claim alignment, interchangeable sources, or whether a
+passage actually supports a statement.
