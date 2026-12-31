@@ -47,6 +47,7 @@ from ragas.metrics.collections.summary_score import SummaryScore
 from ragas.metrics.collections.tool_call_accuracy import ToolCallAccuracy
 from ragas.metrics.collections.tool_call_f1 import ToolCallF1
 from ragas.metrics.collections.topic_adherence import TopicAdherence
+from ragas.metrics.collections.unwanted_context_rate import UnwantedContextRate
 
 __all__ = [
     "BaseMetric",  # Base class
@@ -77,6 +78,7 @@ __all__ = [
     "SemanticSimilarity",
     "StringPresence",
     "SummaryScore",
+    "UnwantedContextRate",
     # Agent & Tool metrics
     "AgentGoalAccuracy",
     "AgentGoalAccuracyWithReference",
