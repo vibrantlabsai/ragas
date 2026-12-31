@@ -863,6 +863,17 @@ metrics = [
 ```
 
 
+Pass the trace parts from `event["trace"]` to `extract_kb_trace`. Keep the
+session, agent and collaborator fields if you combine traces from multiple
+streams. Each final response closes only its own stream. The result contains
+one row per completed lookup in the order the agent requested them, even if
+the results arrived in a different order.
+
+The helper matches a lookup and its observation by `traceId` when both IDs
+are available. For missing IDs it uses the earliest eligible lookup after
+reserving exact matches. It skips incomplete lookups and keeps explicit
+empty retrievals as `retrieved_contexts=[]`.
+
 ```python
 from ragas.integrations.amazon_bedrock import extract_kb_trace
 
