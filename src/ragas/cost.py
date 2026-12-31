@@ -158,6 +158,64 @@ def get_token_usage_for_azure_ai(
     )
 
 
+def get_token_usage_for_langchain_chat_models(
+    llm_result: t.Union[LLMResult, ChatResult],
+) -> TokenUsage:
+    """Sum LangChain chat message usage for one model across all generations."""
+    groups = (
+        [llm_result.generations]
+        if isinstance(llm_result, ChatResult)
+        else llm_result.generations
+    )
+    total = TokenUsage(input_tokens=0, output_tokens=0)
+    for group in groups:
+        for generation in group:
+            if not isinstance(generation, ChatGeneration):
+                continue
+            message = generation.message
+            model = message.response_metadata.get("model_name")
+            if model:
+                if total.model and total.model != model:
+                    raise ValueError(
+                        "Cannot add TokenUsage objects with different models"
+                    )
+                total.model = model
+
+            usage = getattr(message, "usage_metadata", None)
+            if isinstance(usage, dict):
+                total.input_tokens += usage.get("input_tokens", 0)
+                total.output_tokens += usage.get("output_tokens", 0)
+    return total
+
+
+def get_token_usage_for_google_genai(
+    llm_result: t.Union[LLMResult, ChatResult],
+) -> TokenUsage:
+    """Parse token usage from LangChain ChatGoogleGenerativeAI responses."""
+    return get_token_usage_for_langchain_chat_models(llm_result)
+
+
+def get_token_usage_for_vertex_ai(
+    llm_result: t.Union[LLMResult, ChatResult],
+) -> TokenUsage:
+    """Parse token usage from LangChain ChatVertexAI responses."""
+    return get_token_usage_for_langchain_chat_models(llm_result)
+
+
+def get_token_usage_for_mistral(
+    llm_result: t.Union[LLMResult, ChatResult],
+) -> TokenUsage:
+    """Parse token usage from LangChain ChatMistralAI responses."""
+    return get_token_usage_for_langchain_chat_models(llm_result)
+
+
+def get_token_usage_for_cohere(
+    llm_result: t.Union[LLMResult, ChatResult],
+) -> TokenUsage:
+    """Parse token usage from LangChain ChatCohere responses."""
+    return get_token_usage_for_langchain_chat_models(llm_result)
+
+
 class CostCallbackHandler(BaseCallbackHandler):
     def __init__(self, token_usage_parser: TokenUsageParser):
         self.token_usage_parser = token_usage_parser
