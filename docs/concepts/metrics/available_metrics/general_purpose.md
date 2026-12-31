@@ -233,3 +233,30 @@ Output
 ```
 {'instance_rubrics': 0.5000}
 ```
+
+## Binary Brier score
+
+Use `BrierScore` when an agent predicts the probability of an event that you can
+verify later. For example, an agent estimates whether a support ticket will
+reopen within seven days. Wait for the full observation window before assigning
+a negative label. Use the probability of **reopening** for every ticket, even
+when the predicted class is “will stay closed”.
+
+```python
+from ragas.metrics.collections import BrierScore
+
+result = BrierScore().score(
+    probabilities=[0.75, 0.25, 0.5],
+    outcomes=[True, False, True],
+)
+assert result.value == 0.125
+assert result.traces["output"]["squared_errors"] == [0.0625, 0.0625, 0.25]
+```
+
+The binary convention here averages `(p - y)²`, where `y` is 1 for an observed
+event and 0 otherwise. The score ranges from 0 (perfect) to 1 (always certain
+and wrong). It reflects both calibration and discrimination. Compare forecasts
+on the same cohort. A lower score alone cannot establish good calibration.
+
+Pass two nonempty lists in matching order, with probabilities in [0, 1] and
+boolean outcomes. The trace has one loss per input position.
