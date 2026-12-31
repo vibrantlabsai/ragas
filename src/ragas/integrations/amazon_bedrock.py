@@ -1,5 +1,6 @@
 import json
 import typing as t
+from collections import defaultdict, deque
 
 from ragas.messages import AIMessage, HumanMessage
 
@@ -71,65 +72,87 @@ def convert_to_ragas_messages(traces: t.List):
     return result
 
 
+class _KnowledgeBaseTurn:
+    """Correlate lookups in one agent's turn, retaining invocation order."""
+
+    def __init__(self) -> None:
+        self.rows: t.List[t.Dict[str, t.Any]] = []
+        self.by_id: t.DefaultDict[str, t.Deque[int]] = defaultdict(deque)
+        self.anonymous: t.Deque[int] = deque()
+        self.unmatched: t.List[t.Tuple[int, t.Optional[str], t.List]] = []
+
+    def start(self, invocation: dict) -> None:
+        trace_id = invocation.get("traceId")
+        pending = self.by_id[trace_id] if trace_id else self.anonymous
+        pending.append(len(self.rows))
+        query = invocation.get("knowledgeBaseLookupInput", {}).get("text")
+        self.rows.append({"user_input": query})
+
+    def observe(self, observation: dict) -> None:
+        trace_id = observation.get("traceId")
+        output = observation["knowledgeBaseLookupOutput"]
+        contexts = [
+            ref.get("content", {}).get("text")
+            for ref in output.get("retrievedReferences", [])
+        ]
+        if trace_id and trace_id in self.by_id:
+            pending = self.by_id[trace_id]
+            if pending:
+                self.rows[pending.popleft()]["retrieved_contexts"] = contexts
+            return
+
+        # Reserve exact matches first. An earlier unlabelled observation must
+        # not consume a lookup whose matching output is still in flight.
+        self.unmatched.append((len(self.rows), trace_id, contexts))
+
+    def finish(self, answer: t.Optional[str]) -> t.Iterator[dict]:
+        pending = deque(range(len(self.rows)))
+        for limit, trace_id, contexts in self.unmatched:
+            # Never pair conflicting IDs. If the output has no ID, any
+            # outstanding invocation is eligible, otherwise only anonymous ones.
+            candidates = self.anonymous if trace_id else pending
+            while candidates and "retrieved_contexts" in self.rows[candidates[0]]:
+                candidates.popleft()
+            if candidates and candidates[0] < limit:
+                self.rows[candidates.popleft()]["retrieved_contexts"] = contexts
+
+        for row in self.rows:
+            if "retrieved_contexts" in row:
+                yield {**row, "response": answer}
+
+
 def extract_kb_trace(traces):
-    """
-    Extracts groups of traces that follow the specific order:
-      1. An element with 'trace' -> 'orchestrationTrace' containing an 'invocationInput'
-         with invocationType == "KNOWLEDGE_BASE"
-      2. Followed (later in the list or within the same trace) by an element with an 'observation'
-         that contains 'knowledgeBaseLookupOutput'
-      3. Followed by an element with an 'observation' that contains 'finalResponse'
+    """Build retrieval evaluation rows from Bedrock Agent trace parts.
 
-    Returns a list of dictionaries each with keys:
-      'user_input', 'retrieved_contexts', and 'response'
+    A final response completes only its own session, agent and collaborator.
+    Within a turn, match knowledge base observations by traceId, falling back
+    to invocation order when an ID is missing. Unanswered lookups are omitted.
 
-    This version supports multiple knowledge base invocation groups.
+    Rows contain user_input, retrieved_contexts and response, in order of
+    final response and then invocation within that response.
     """
     results = []
-    groups_in_progress = []  # list to keep track of groups in progress
-
+    turns: t.Dict[tuple, _KnowledgeBaseTurn] = {}
     for trace in traces:
         orchestration = trace.get("trace", {}).get("orchestrationTrace", {})
+        scope = (
+            trace.get("sessionId"),
+            trace.get("agentId"),
+            trace.get("collaboratorName"),
+        )
+        invocation = orchestration.get("invocationInput")
+        if invocation and invocation.get("invocationType") == "KNOWLEDGE_BASE":
+            if scope not in turns:
+                turns[scope] = _KnowledgeBaseTurn()
+            turns[scope].start(invocation)
 
-        # 1. Look for a KB invocation input.
-        inv_input = orchestration.get("invocationInput")
-        if inv_input and inv_input.get("invocationType") == "KNOWLEDGE_BASE":
-            kb_input = inv_input.get("knowledgeBaseLookupInput", {})
-            # Start a new group with the user's input text.
-            groups_in_progress.append({"user_input": kb_input.get("text")})
-
-        # 2. Process observations.
-        obs = orchestration.get("observation", {})
-        if obs:
-            # If the observation contains a KB output, assign it to the earliest group
-            # that does not yet have a 'retrieved_contexts' key.
-            if "knowledgeBaseLookupOutput" in obs:
-                for group in groups_in_progress:
-                    if "user_input" in group and "retrieved_contexts" not in group:
-                        kb_output = obs["knowledgeBaseLookupOutput"]
-                        group["retrieved_contexts"] = [
-                            retrieved.get("content", {}).get("text")
-                            for retrieved in kb_output.get("retrievedReferences", [])
-                        ]
-                        break
-
-            # 3. When we see a final response, assign it to all groups that have already
-            # received their KB output but still lack a response.
-            if "finalResponse" in obs:
-                final_text = obs["finalResponse"].get("text")
-                completed_groups = []
-                for group in groups_in_progress:
-                    if (
-                        "user_input" in group
-                        and "retrieved_contexts" in group
-                        and "response" not in group
-                    ):
-                        group["response"] = final_text
-                        completed_groups.append(group)
-                # Remove completed groups from the in-progress list and add to the final results.
-                groups_in_progress = [
-                    g for g in groups_in_progress if g not in completed_groups
-                ]
-                results.extend(completed_groups)
+        observation = orchestration.get("observation")
+        if not observation or scope not in turns:
+            continue
+        if "knowledgeBaseLookupOutput" in observation:
+            turns[scope].observe(observation)
+        if "finalResponse" in observation:
+            answer = observation["finalResponse"].get("text")
+            results.extend(turns.pop(scope).finish(answer))
 
     return results
