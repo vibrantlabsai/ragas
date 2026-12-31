@@ -1,6 +1,6 @@
 import pytest
 from langchain_core.messages import AIMessage
-from langchain_core.outputs import ChatGeneration, LLMResult
+from langchain_core.outputs import ChatGeneration, ChatResult, Generation, LLMResult
 
 from ragas.cost import (
     CostCallbackHandler,
@@ -8,7 +8,12 @@ from ragas.cost import (
     get_token_usage_for_anthropic,
     get_token_usage_for_azure_ai,
     get_token_usage_for_bedrock,
+    get_token_usage_for_cohere,
+    get_token_usage_for_google_genai,
+    get_token_usage_for_langchain_chat_models,
+    get_token_usage_for_mistral,
     get_token_usage_for_openai,
+    get_token_usage_for_vertex_ai,
 )
 
 """
@@ -213,6 +218,79 @@ def test_azure_ai_edge_cases():
     token_usage = get_token_usage_for_azure_ai(partial_token_usage_result)
     assert token_usage == TokenUsage(
         input_tokens=15, output_tokens=0, model="mistral-small-2503"
+    )
+
+
+@pytest.mark.parametrize(
+    "parser, model",
+    [
+        (get_token_usage_for_google_genai, "gemini-2.5-flash"),
+        (get_token_usage_for_vertex_ai, "gemini-2.5-pro"),
+        (get_token_usage_for_mistral, "mistral-small"),
+        (get_token_usage_for_cohere, "command-r"),
+    ],
+)
+def test_chat_model_usage_parsers(parser, model):
+    message = AIMessage(
+        content="Hello",
+        usage_metadata={"input_tokens": 7, "output_tokens": 3, "total_tokens": 10},
+        response_metadata={"model_name": model},
+    )
+    result = LLMResult(generations=[[ChatGeneration(message=message)]])
+    callback = CostCallbackHandler(token_usage_parser=parser)
+    callback.on_llm_end(result)
+
+    assert callback.total_tokens() == TokenUsage(
+        input_tokens=7, output_tokens=3, model=model
+    )
+    assert callback.total_cost(per_model_costs={model: (0.1, 0.2)}) == pytest.approx(
+        1.3
+    )
+
+
+def test_chat_model_usage_sums_all_generations():
+    generation = ChatGeneration(
+        message=AIMessage(
+            content="Hello",
+            usage_metadata={"input_tokens": 2, "output_tokens": 1, "total_tokens": 3},
+        )
+    )
+    result = LLMResult(generations=[[generation, generation], [generation]])
+    assert get_token_usage_for_langchain_chat_models(result) == TokenUsage(
+        input_tokens=6, output_tokens=3
+    )
+
+
+def test_chat_model_usage_missing_metadata():
+    for result in (
+        LLMResult(generations=[]),
+        LLMResult(generations=[[Generation(text="Hello")]]),
+        ChatResult(generations=[ChatGeneration(message=AIMessage(content="Hi"))]),
+    ):
+        assert get_token_usage_for_langchain_chat_models(result) == TokenUsage(
+            input_tokens=0, output_tokens=0
+        )
+
+
+def test_chat_model_usage_rejects_different_models():
+    result = ChatResult(
+        generations=[
+            ChatGeneration(
+                message=AIMessage(content="Hi", response_metadata={"model_name": model})
+            )
+            for model in ("one", "two")
+        ]
+    )
+    with pytest.raises(ValueError, match="different models"):
+        get_token_usage_for_langchain_chat_models(result)
+
+
+def test_chat_result_partial_usage():
+    message = AIMessage(content="Hello", response_metadata={"model_name": "command-r"})
+    message = message.model_copy(update={"usage_metadata": {"input_tokens": 5}})
+    result = ChatResult(generations=[ChatGeneration(message=message)])
+    assert get_token_usage_for_langchain_chat_models(result) == TokenUsage(
+        input_tokens=5, output_tokens=0, model="command-r"
     )
 
 
