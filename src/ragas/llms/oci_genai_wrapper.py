@@ -34,6 +34,9 @@ oci = _oci  # type: ignore
 GenerativeAiInferenceClient = _GenerativeAiInferenceClient  # type: ignore
 oci_models = _oci_models  # type: ignore
 
+# Finish reasons for output cut off by max_tokens, in the generic and Cohere formats
+TRUNCATED_FINISH_REASONS = {"length", "max_tokens"}
+
 
 class OCIGenAIWrapper(BaseRagasLLM):
     """
@@ -53,6 +56,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
         cache: t.Optional[t.Any] = None,
         default_system_prompt: t.Optional[str] = None,
         client: t.Optional[t.Any] = None,
+        max_tokens: int = 1000,
     ):
         """
         Initialize OCI Gen AI wrapper.
@@ -66,6 +70,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
             endpoint_id: Optional endpoint ID for dedicated serving
             run_config: Ragas run configuration
             cache: Optional cache backend
+            max_tokens: Maximum number of tokens to generate per completion
         """
         super().__init__(cache=cache)
 
@@ -73,6 +78,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
         self.compartment_id = compartment_id
         self.endpoint_id = endpoint_id
         self.default_system_prompt = default_system_prompt
+        self.max_tokens = max_tokens
 
         # Store client/config; perform lazy initialization to keep import-optional
         self.client = client
@@ -200,7 +206,6 @@ class OCIGenAIWrapper(BaseRagasLLM):
         self,
         messages: List[Dict[str, str]],
         temperature: float = 0.01,
-        max_tokens: t.Optional[int] = None,
         stop: t.Optional[t.List[str]] = None,
     ) -> t.Any:
         """Create the ChatDetails for OCI Gen AI using role-aware messages."""
@@ -222,22 +227,29 @@ class OCIGenAIWrapper(BaseRagasLLM):
             compartment_id=self.compartment_id,
             serving_mode=serving_mode,
             chat_request=create_chat_request(
-                messages, temperature, max_tokens or 1000, stop
+                messages, temperature, self.max_tokens, stop
             ),
         )
 
-    def _extract_text(self, response: t.Any) -> str:
-        """Extract the generated text from an OCI chat response."""
+    def _create_generation(self, response: t.Any) -> Generation:
+        """Create a Generation with its finish reason from an OCI chat response."""
         chat_response = response.data.chat_response
 
         if chat_response.api_format == "COHERE":
-            return chat_response.text or ""
+            return Generation(
+                text=chat_response.text or "",
+                generation_info={"finish_reason": chat_response.finish_reason},
+            )
 
         if not chat_response.choices:
             raise ValueError(f"OCI Gen AI returned no choices for {self.model_id}")
 
-        content = chat_response.choices[0].message.content or []
-        return "".join(part.text for part in content if part.type == "TEXT")
+        choice = chat_response.choices[0]
+        content = choice.message.content or []
+        return Generation(
+            text="".join(part.text for part in content if part.type == "TEXT"),
+            generation_info={"finish_reason": choice.finish_reason},
+        )
 
     def _get_client(self):
         """Lazily initialize and return the OCI client."""
@@ -274,7 +286,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
 
                 response = self._get_client().chat(chat_details)
 
-                generation = Generation(text=self._extract_text(response))
+                generation = self._create_generation(response)
                 generations.append([generation])
 
             # Track usage
@@ -322,7 +334,7 @@ class OCIGenAIWrapper(BaseRagasLLM):
                     None, lambda: self._get_client().chat(chat_details)
                 )
 
-                generation = Generation(text=self._extract_text(response))
+                generation = self._create_generation(response)
                 generations.append([generation])
 
             # Track usage
@@ -344,12 +356,15 @@ class OCIGenAIWrapper(BaseRagasLLM):
 
     def is_finished(self, response: LLMResult) -> bool:
         """Check if the LLM response is finished/complete."""
-        # For OCI Gen AI, we assume the response is always finished
-        # unless there's an explicit error or truncation
+        # Finished means there is text and it was not cut off by max_tokens
         try:
             for generation_list in response.generations:
                 for generation in generation_list:
                     if not generation.text or generation.text.strip() == "":
+                        return False
+                    info = generation.generation_info or {}
+                    finish_reason = info.get("finish_reason") or ""
+                    if finish_reason.lower() in TRUNCATED_FINISH_REASONS:
                         return False
             return True
         except Exception:
@@ -368,6 +383,7 @@ def oci_genai_factory(
     cache: t.Optional[t.Any] = None,
     default_system_prompt: t.Optional[str] = None,
     client: t.Optional[t.Any] = None,
+    max_tokens: int = 1000,
 ) -> OCIGenAIWrapper:
     """
     Factory function to create an OCI Gen AI LLM instance.
@@ -378,6 +394,7 @@ def oci_genai_factory(
         config: OCI configuration dictionary (optional)
         endpoint_id: Optional endpoint ID for the model
         run_config: Ragas run configuration
+        max_tokens: Maximum number of tokens to generate per completion
         **kwargs: Additional arguments passed to OCIGenAIWrapper
 
     Returns:
@@ -406,4 +423,5 @@ def oci_genai_factory(
         cache=cache,
         default_system_prompt=default_system_prompt,
         client=client,
+        max_tokens=max_tokens,
     )

@@ -12,6 +12,7 @@ pytest.importorskip("oci")
 from oci import generative_ai_inference, util  # noqa: E402
 from oci.response import Response  # noqa: E402
 
+from ragas.exceptions import LLMDidNotFinishException  # noqa: E402
 from ragas.llms.oci_genai_wrapper import (  # noqa: E402
     OCIGenAIWrapper,
     oci_genai_factory,
@@ -23,19 +24,21 @@ COMPARTMENT_ID = "ocid1.compartment.oc1..example"
 ENDPOINT_ID = "ocid1.endpoint.oc1..example"
 
 
-def cohere_response(text: str) -> Response:
+def cohere_response(text: str, finish_reason: str = "COMPLETE") -> Response:
     """Build the response the SDK returns for Cohere chat models."""
-    chat_response = models.CohereChatResponse(text=text, finish_reason="COMPLETE")
+    chat_response = models.CohereChatResponse(text=text, finish_reason=finish_reason)
     return Response(200, {}, models.ChatResult(chat_response=chat_response), None)
 
 
-def generic_response(*texts: str) -> Response:
+def generic_response(*texts: str, finish_reason: str = "stop") -> Response:
     """Build the response the SDK returns for generic chat models."""
     message = models.AssistantMessage(
         content=[models.TextContent(text=text) for text in texts]
     )
     chat_response = models.GenericChatResponse(
-        choices=[models.ChatChoice(index=0, message=message, finish_reason="stop")]
+        choices=[
+            models.ChatChoice(index=0, message=message, finish_reason=finish_reason)
+        ]
     )
     return Response(200, {}, models.ChatResult(chat_response=chat_response), None)
 
@@ -272,6 +275,64 @@ class TestOCIGenAIWrapper:
         assert len(result.generations[0]) == 1
         assert result.generations[0][0].text == "Generated text"
 
+    @pytest.mark.asyncio
+    async def test_truncated_cohere_response_raises(self, oci_wrapper, mock_oci_client):
+        """A Cohere response cut off by max_tokens is not a finished answer."""
+        mock_oci_client.chat.return_value = cohere_response('{"a": "b', "MAX_TOKENS")
+
+        with pytest.raises(LLMDidNotFinishException):
+            await oci_wrapper.generate(StringPromptValue(text="Test prompt"))
+
+    @pytest.mark.asyncio
+    async def test_truncated_generic_response_raises(
+        self, generic_wrapper, mock_oci_client
+    ):
+        """A generic response cut off by max_tokens is not a finished answer."""
+        mock_oci_client.chat.return_value = generic_response(
+            '{"a": "b', finish_reason="length"
+        )
+
+        with pytest.raises(LLMDidNotFinishException):
+            await generic_wrapper.generate(StringPromptValue(text="Test prompt"))
+
+    @pytest.mark.asyncio
+    async def test_complete_responses_are_returned(
+        self, oci_wrapper, generic_wrapper, mock_oci_client
+    ):
+        """Responses that stopped naturally pass the finish check."""
+        prompt = StringPromptValue(text="Test prompt")
+
+        mock_oci_client.chat.return_value = cohere_response("Answer")
+        result = await oci_wrapper.generate(prompt)
+        assert result.generations[0][0].text == "Answer"
+        assert result.generations[0][0].generation_info == {"finish_reason": "COMPLETE"}
+
+        mock_oci_client.chat.return_value = generic_response("Answer")
+        result = await generic_wrapper.generate(prompt)
+        assert result.generations[0][0].text == "Answer"
+        assert result.generations[0][0].generation_info == {"finish_reason": "stop"}
+
+    @pytest.mark.parametrize(
+        "model_id, response",
+        [
+            ("cohere.command-a-03-2025", cohere_response("Answer")),
+            ("meta.llama-3.3-70b-instruct", generic_response("Answer")),
+        ],
+    )
+    def test_max_tokens_is_configurable(self, model_id, response, mock_oci_client):
+        """max_tokens reaches the request in both chat formats."""
+        mock_oci_client.chat.return_value = response
+        wrapper = oci_genai_factory(
+            model_id=model_id,
+            compartment_id=COMPARTMENT_ID,
+            client=mock_oci_client,
+            max_tokens=2500,
+        )
+
+        wrapper.generate_text(StringPromptValue(text="Test prompt"))
+
+        assert sent_details(mock_oci_client).chat_request.max_tokens == 2500
+
     def test_is_finished(self, oci_wrapper):
         """Test is_finished method."""
         # Test with valid generations
@@ -344,6 +405,7 @@ class TestOCIGenAIFactory:
             cache=None,
             default_system_prompt=None,
             client=None,
+            max_tokens=1000,
         )
         assert result == mock_wrapper
 
@@ -367,4 +429,5 @@ class TestOCIGenAIFactory:
             cache=None,
             default_system_prompt=None,
             client=None,
+            max_tokens=1000,
         )

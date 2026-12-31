@@ -106,6 +106,7 @@ llm = oci_genai_factory(
     config=config,
     endpoint_id="ocid1.endpoint.oc1..example",  # Optional
     run_config=run_config,
+    max_tokens=2000,  # Optional, defaults to 1000 per completion
 )
 ```
 
@@ -185,6 +186,12 @@ except Exception as e:
    Error: Insufficient permissions
    ```
    Solution: Ensure your user has the necessary IAM policies for Generative AI.
+
+4. **Truncated Responses**
+   ```
+   LLMDidNotFinishException: The LLM generation was not completed. Please increase the max_tokens and try again.
+   ```
+   Solution: The model reached `max_tokens` before finishing. Pass a higher `max_tokens` to `oci_genai_factory`. If you use a Ragas cache, clear it too, because the truncated response is cached.
 
 ### Debug Mode
 
