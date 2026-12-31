@@ -119,6 +119,7 @@ nav:
             - Single-hop Query Testset: howtos/applications/singlehop_testset_gen.md
           - Benchmarking:
             - Evaluate a New LLM: howtos/applications/benchmark_llm.md
+            - Split by case and time: howtos/applications/grouped_time_split.md
           - Agent Evaluation:
             - Evaluate a Text-to-SQL Agent: howtos/applications/text2sql.md
             - Align an LLM as a Judge: howtos/applications/align-llm-as-judge.md
