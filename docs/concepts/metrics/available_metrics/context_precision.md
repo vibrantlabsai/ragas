@@ -258,3 +258,32 @@ Output:
 ```
 
 In this example, out of the 4 retrieved context IDs, only 2 ("doc_1" and "doc_4") are found in the reference context IDs, resulting in a precision score of 0.5 or 50%.
+
+## Exposure to excluded sources
+
+When a retriever serves multiple document versions, a relevant passage from
+a retired version may still be unsuitable. If you know which sources should
+be excluded for each query, use `UnwantedContextRate` to measure how much of
+the retrieved context window they occupy.
+
+```python
+from ragas.metrics.collections import UnwantedContextRate
+
+result = UnwantedContextRate(k=2).score(
+    retrieved_context_ids=["policy-v1", "policy-v2", "archive"],
+    excluded_context_ids=["policy-v1", "archive"],
+)
+assert result.value == 0.5
+assert result.traces["output"]["excluded_ranks"] == [1]
+```
+
+The score is the fraction of positions in the evaluated prefix whose exact
+source ID appears in the exclusion list. Lower is better. Ranks start at one.
+Repeated retrievals each consume space, while duplicate exclusion annotations
+have no effect. Omit `k` to inspect the whole ranked list. If fewer than `k`
+results are available, the denominator is the number returned.
+
+Supply nonempty lists of case-sensitive string IDs. Track empty retrievals and
+queries without exclusion annotations separately. A zero score means only that
+no listed exclusion appeared. Pair this with recall to check whether the
+retriever actually found the required evidence.
