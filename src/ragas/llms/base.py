@@ -1156,22 +1156,6 @@ class InstructorLLM(InstructorBaseRagasLLM):
                 **provider_kwargs,
             )
 
-        return result
-
-    def generate(
-        self, prompt: str, response_model: t.Type[InstructorTypeVar]
-    ) -> InstructorTypeVar:
-        """Generate a response using the configured LLM.
-
-        For async clients, this will run the async method in the appropriate event loop.
-        """
-        if self.is_async:
-            result = self._run_async_in_current_loop(
-                self.agenerate(prompt, response_model)
-            )
-        else:
-            result = self._generate_sync(prompt, response_model)
-
         # Track the usage
         track(
             LLMUsageEvent(
@@ -1183,6 +1167,20 @@ class InstructorLLM(InstructorBaseRagasLLM):
             )
         )
         return result
+
+    def generate(
+        self, prompt: str, response_model: t.Type[InstructorTypeVar]
+    ) -> InstructorTypeVar:
+        """Generate a response using the configured LLM.
+
+        For async clients, this will run the async method in the appropriate event loop.
+        """
+        if self.is_async:
+            # agenerate() tracks usage for async clients
+            return self._run_async_in_current_loop(
+                self.agenerate(prompt, response_model)
+            )
+        return self._generate_sync(prompt, response_model)
 
     async def agenerate(
         self,

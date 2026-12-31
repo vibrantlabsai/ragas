@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pydantic import BaseModel
@@ -574,3 +574,37 @@ def test_llm_factory_keeps_instructor_default_mode(
     )
 
     assert captured == {"called": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["openai", "google"])
+@pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("async_call", [False, True])
+async def test_instructor_tracks_one_usage_event_per_request(
+    provider, async_client, async_call, monkeypatch
+):
+    from ragas.llms.base import InstructorLLM
+
+    client = MockInstructor(MockClient(is_async=async_client))
+    client.create = client.chat.completions.create  # used by the google provider
+    llm = InstructorLLM(client=client, model="gpt-4", provider=provider)
+    events = []
+    monkeypatch.setattr("ragas.llms.base.track", events.append)
+
+    async def call():
+        if async_call:
+            return await llm.agenerate("hello", LLMResponseModel)
+        return llm.generate("hello", LLMResponseModel)
+
+    assert (await call()).response == "Instructor response"
+    assert len(events) == 1
+    assert events[0].num_requests == 1
+    assert events[0].is_async is async_client
+
+    # Failed requests are not counted
+    mock_class = AsyncMock if async_client else Mock
+    client.create = mock_class(side_effect=ValueError("boom"))
+    client.chat.completions.create = client.create
+    with pytest.raises(ValueError, match="boom"):
+        await call()
+    assert len(events) == 1
