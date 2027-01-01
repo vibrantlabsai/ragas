@@ -112,6 +112,22 @@ Output:
 Context Utilization Score: 0.49999999995
 ```
 
+## Comparing two retrieval rankings
+
+Use `AveragePrefixOverlap` to check how much a retriever update changes the order of results for the same query. Supply two nonempty rankings of equal length, with unique, case-sensitive string IDs in each. At each depth *d*, divide the number of shared IDs in the first *d* results by *d*, then average across depths. Earlier changes affect more prefixes.
+
+```python
+from ragas.metrics.collections import AveragePrefixOverlap
+
+result = AveragePrefixOverlap().score(
+    baseline_ids=["a", "b", "c"], candidate_ids=["b", "a", "c"]
+)
+assert result.traces["output"]["overlap_by_depth"] == [0.0, 1.0, 1.0]
+assert result.value == 2 / 3
+```
+
+The score ranges from 0 for disjoint rankings to 1 for identical rankings. Pair it with a relevance metric because two equally poor rankings can be identical.
+
 ## Legacy Metrics API
 
 The following examples use the legacy metrics API pattern. For new projects, we recommend using the collections-based API shown above.
