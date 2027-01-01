@@ -87,13 +87,16 @@ class SemanticSimilarity(BaseMetric):
 
         norms_1 = np.linalg.norm(embedding_1, keepdims=True)
         norms_2 = np.linalg.norm(embedding_2, keepdims=True)
-        embedding_1_normalized = embedding_1 / norms_1
-        embedding_2_normalized = embedding_2 / norms_2
-        similarity = embedding_1_normalized @ embedding_2_normalized.T
-        score = similarity.flatten()
+        if np.any(norms_1 == 0) or np.any(norms_2 == 0):
+            score = np.array([0.0])
+        else:
+            embedding_1_normalized = embedding_1 / norms_1
+            embedding_2_normalized = embedding_2 / norms_2
+            similarity = embedding_1_normalized @ embedding_2_normalized.T
+            score = similarity.flatten()
 
         assert isinstance(score, np.ndarray), "Expects ndarray"
-        if self.threshold:
+        if self.threshold is not None:
             score = score >= self.threshold
 
         return MetricResult(value=float(score.item()))
