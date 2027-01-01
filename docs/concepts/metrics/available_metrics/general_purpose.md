@@ -46,6 +46,22 @@ Critics are essentially basic LLM calls using the defined criteria. For example,
 
 
 
+## Asymmetric decision cost
+
+Use `AsymmetricDecisionCost` when a false negative and a false positive have different consequences. For example, missing a document that requires human review might cost four times as much as an extra review. Set costs before comparing systems. Pass two nonempty lists of booleans aligned by case, with `True` meaning that review is required.
+
+```python
+from ragas.metrics.collections import AsymmetricDecisionCost
+
+metric = AsymmetricDecisionCost(false_positive_cost=1, false_negative_cost=4)
+result = metric.score(predictions=[False, True], references=[True, False])
+assert result.value == 0.625
+assert result.traces["output"]["mean_cost"] == 2.5
+assert result.traces["output"]["false_negative_indices"] == [0]
+```
+
+Correct decisions cost zero. The score divides the mean cost per case by the larger error cost, so **lower is better**. Equal positive costs give the ordinary error rate. Both costs must be finite and nonnegative, with at least one positive. Zero-cost errors are still listed by zero-based index. Use the same costs and case mix across runs.
+
 ## Simple Criteria Scoring
 
 Simple Criteria Scoring is an evaluation metric that can be used to score responses based on predefined criteria. The output can be an integer score within a specified range or custom categorical values. It's useful for coarse-grained evaluations with flexible scoring scales.
