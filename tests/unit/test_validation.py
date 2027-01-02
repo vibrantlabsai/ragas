@@ -115,3 +115,121 @@ def test_column_remap_omit():
 
     remapped_dataset = remap_column_names(TEST_DATASET, column_map)
     assert remapped_dataset.column_names == ["question", "answer", "contexts"]
+
+
+def test_validate_unique_metric_names():
+    from ragas.metrics.base import SingleTurnMetric
+    from ragas.validation import validate_unique_metric_names
+
+    @dataclass
+    class Judge(SingleTurnMetric):
+        name: str = "judge"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 0.0
+
+    # Plain distinct names pass
+    validate_unique_metric_names([Judge(name="a"), Judge(name="b")])
+
+    # Plain duplicates raise and deduplicate reported names
+    with pytest.raises(ValueError, match=r"Duplicate metric names found: 'judge'\."):
+        validate_unique_metric_names(
+            [Judge(name="judge"), Judge(name="judge"), Judge(name="judge")]
+        )
+
+
+def test_validate_unique_metric_names_with_modes():
+    from ragas.metrics.base import SingleTurnMetric
+    from ragas.validation import validate_unique_metric_names
+
+    @dataclass
+    class ModeJudge(SingleTurnMetric):
+        name: str = "fc"
+        mode: str = "precision"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 0.0
+
+    @dataclass
+    class PlainJudge(SingleTurnMetric):
+        name: str = "fc(mode=precision)"
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            pass
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            return 0.0
+
+    # Same name with different modes produces distinct result keys
+    validate_unique_metric_names(
+        [ModeJudge(name="fc", mode="precision"), ModeJudge(name="fc", mode="recall")]
+    )
+
+    # Same name and same mode collides
+    with pytest.raises(
+        ValueError, match=r"Duplicate metric names found: 'fc\(mode=precision\)'"
+    ):
+        validate_unique_metric_names(
+            [
+                ModeJudge(name="fc", mode="precision"),
+                ModeJudge(name="fc", mode="precision"),
+            ]
+        )
+
+    # Mode metric key colliding with a plain metric name also raises
+    with pytest.raises(
+        ValueError, match=r"Duplicate metric names found: 'fc\(mode=precision\)'"
+    ):
+        validate_unique_metric_names(
+            [ModeJudge(name="fc", mode="precision"), PlainJudge()]
+        )
+
+
+def test_evaluate_rejects_duplicate_metric_names_before_running():
+    from ragas import evaluate
+    from ragas.dataset_schema import EvaluationDataset, SingleTurnSample
+    from ragas.metrics.base import SingleTurnMetric
+
+    calls = []
+
+    @dataclass
+    class Judge(SingleTurnMetric):
+        name: str = "judge"
+        score: float = 0.0
+        _required_columns: t.Dict[MetricType, t.Set[str]] = field(
+            default_factory=lambda: {MetricType.SINGLE_TURN: {"response"}}
+        )
+
+        def init(self, run_config):
+            calls.append(("init", self.score))
+
+        async def _single_turn_ascore(self, sample, callbacks):
+            calls.append(("score", self.score))
+            return self.score
+
+    ds = EvaluationDataset([SingleTurnSample(user_input="q0", response="a0")])
+    with pytest.raises(ValueError, match="Duplicate metric names found: 'judge'"):
+        evaluate(
+            ds,
+            metrics=[Judge(name="judge", score=0.0), Judge(name="judge", score=1.0)],
+            llm=None,
+            embeddings=None,
+            show_progress=False,
+        )
+
+    assert calls == []

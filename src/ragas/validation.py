@@ -47,6 +47,31 @@ def validate_required_columns(ds: EvaluationDataset, metrics: t.Sequence[Metric]
             )
 
 
+def get_metric_result_key(metric: Metric) -> str:
+    """Return the key used to store a metric's score in EvaluationResult."""
+    mode = getattr(metric, "mode", None)
+    if isinstance(mode, str):
+        return f"{metric.name}(mode={mode})"
+    return metric.name
+
+
+def validate_unique_metric_names(metrics: t.Sequence[Metric]) -> None:
+    """Raise ValueError if two metrics resolve to the same result key."""
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for m in metrics:
+        key = get_metric_result_key(m)
+        if key in seen and key not in duplicates:
+            duplicates.append(key)
+        seen.add(key)
+    if duplicates:
+        dup_list = ", ".join(repr(k) for k in duplicates)
+        raise ValueError(
+            f"Duplicate metric names found: {dup_list}. "
+            "Each metric must have a unique name so scores do not overwrite each other."
+        )
+
+
 def validate_supported_metrics(ds: EvaluationDataset, metrics: t.Sequence[Metric]):
     data_type = ds.get_sample_type()
     for m in metrics:
