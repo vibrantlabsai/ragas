@@ -36,16 +36,17 @@ from ragas.metrics.base import (
     Metric,
     MetricWithEmbeddings,
     MetricWithLLM,
-    ModeMetric,
     MultiTurnMetric,
     SingleTurnMetric,
 )
 from ragas.run_config import RunConfig
 from ragas.utils import convert_v1_to_v2_dataset
 from ragas.validation import (
+    get_metric_result_key,
     remap_column_names,
     validate_required_columns,
     validate_supported_metrics,
+    validate_unique_metric_names,
 )
 
 if t.TYPE_CHECKING:
@@ -142,6 +143,8 @@ async def aevaluate(
         from ragas.metrics._faithfulness import faithfulness
 
         metrics = [answer_relevancy, context_precision, faithfulness, context_recall]
+
+    validate_unique_metric_names(metrics)
 
     if isinstance(dataset, Dataset):
         # remap column names from the dataset
@@ -292,10 +295,7 @@ async def aevaluate(
         for i, _ in enumerate(dataset):
             s = {}
             for j, m in enumerate(metrics):
-                if isinstance(m, ModeMetric):  # type: ignore
-                    key = f"{m.name}(mode={m.mode})"
-                else:
-                    key = m.name
+                key = get_metric_result_key(m)
                 s[key] = results[len(metrics) * i + j]
             scores.append(s)
             # close the row chain
