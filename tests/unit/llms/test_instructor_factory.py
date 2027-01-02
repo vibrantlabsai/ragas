@@ -1,4 +1,5 @@
-from unittest.mock import Mock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pydantic import BaseModel
@@ -574,3 +575,57 @@ def test_llm_factory_keeps_instructor_default_mode(
     )
 
     assert captured == {"called": True}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["google", "gemini", "GEMINI"])
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_google_alias_dispatch_and_params(provider, is_async):
+    from ragas.llms.base import InstructorLLM
+
+    answer = LLMResponseModel(response="ok")
+    create = (AsyncMock if is_async else Mock)(return_value=answer)
+    llm = InstructorLLM(
+        client=SimpleNamespace(create=create),
+        model="test-model",
+        provider=provider,
+        max_tokens=128,
+        temperature=0.4,
+    )
+
+    original = llm.model_args.copy()
+    assert llm.is_async is is_async
+    assert await llm.agenerate("test", LLMResponseModel) == answer
+    create.assert_called_once()
+    kwargs = create.call_args.kwargs
+    assert "max_tokens" not in kwargs
+    assert kwargs["generation_config"]["max_output_tokens"] == 128
+    assert kwargs["generation_config"]["temperature"] == 0.4
+    assert llm.model_args == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["google", "gemini"])
+async def test_google_alias_multimodal_metrics(provider):
+    from ragas.llms.base import InstructorLLM
+    from ragas.metrics.collections.multi_modal_faithfulness import (
+        MultiModalFaithfulness,
+    )
+    from ragas.metrics.collections.multi_modal_relevance import MultiModalRelevance
+
+    create = AsyncMock(
+        side_effect=[
+            SimpleNamespace(faithful=True, reason="consistent"),
+            SimpleNamespace(relevant=True, reason="relevant"),
+        ]
+    )
+    llm = InstructorLLM(
+        client=SimpleNamespace(create=create), model="test-model", provider=provider
+    )
+    inputs = dict(response="On a mat.", retrieved_contexts=["The cat sits on a mat."])
+
+    faithfulness = await MultiModalFaithfulness(llm=llm).ascore(**inputs)
+    relevance = await MultiModalRelevance(llm=llm).ascore(user_input="Where?", **inputs)
+
+    assert faithfulness.value == relevance.value == 1.0
+    assert create.await_count == 2
