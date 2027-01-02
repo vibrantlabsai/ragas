@@ -152,7 +152,7 @@ class MultiModalRelevance(BaseMetric):
         provider_kwargs = self.llm._map_provider_params()
 
         # Call the LLM directly with multimodal messages
-        if self.llm.provider.lower() == "google":
+        if self.llm.provider.lower() in ("google", "gemini"):
             result = await self.llm.client.create(
                 messages=messages,
                 response_model=MultiModalRelevanceOutput,

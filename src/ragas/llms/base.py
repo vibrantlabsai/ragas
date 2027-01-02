@@ -855,7 +855,7 @@ class InstructorLLM(InstructorBaseRagasLLM):
         """
         provider_lower = self.provider.lower()
 
-        if provider_lower == "google":
+        if provider_lower in ("google", "gemini"):
             return self._map_google_params()
         elif provider_lower in ("openai", "azure"):
             return self._map_openai_params()
@@ -1140,7 +1140,7 @@ class InstructorLLM(InstructorBaseRagasLLM):
         # Map parameters based on provider requirements
         provider_kwargs = self._map_provider_params()
 
-        if self.provider.lower() == "google":
+        if self.provider.lower() in ("google", "gemini"):
             result = self.client.create(
                 model=self.model,
                 messages=messages,
@@ -1202,7 +1202,7 @@ class InstructorLLM(InstructorBaseRagasLLM):
         # Map parameters based on provider requirements
         provider_kwargs = self._map_provider_params()
 
-        if self.provider.lower() == "google":
+        if self.provider.lower() in ("google", "gemini"):
             result = await self.client.create(
                 model=self.model,
                 messages=messages,
