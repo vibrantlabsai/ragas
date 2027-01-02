@@ -7,7 +7,7 @@ import pytest
 from langchain_core.outputs import Generation, LLMResult
 from langchain_core.prompt_values import PromptValue
 
-from ragas.llms.base import BaseRagasLLM, LangchainLLMWrapper
+from ragas.llms.base import BaseRagasLLM, LangchainLLMWrapper, LlamaIndexLLMWrapper
 
 
 class FakeTestLLM(BaseRagasLLM):
@@ -235,3 +235,55 @@ class TestLangchainLLMWrapperBypassN:
             assert mock_llm._n_passed is None
             # Result should still have 3 generations
             assert len(result.generations[0]) == 3
+
+
+class TestSyncBypassTemperature:
+    """Synchronous generate_text must honor bypass_temperature like the async paths."""
+
+    def test_langchain_sync_bypass_temperature_leaves_llm_untouched(self):
+        mock_llm = MockLangchainLLM()
+        mock_llm.temperature = 0.7
+        seen = {}
+        original = mock_llm.generate_prompt
+
+        def recording_generate_prompt(prompts, n=None, stop=None, callbacks=None):
+            seen["temperature"] = mock_llm.temperature
+            return original(prompts, n=n, stop=stop, callbacks=callbacks)
+
+        mock_llm.generate_prompt = recording_generate_prompt
+        wrapper = LangchainLLMWrapper(langchain_llm=mock_llm, bypass_temperature=True)
+        wrapper.generate_text(create_mock_prompt(), temperature=0.01)
+        assert seen["temperature"] == 0.7
+        assert mock_llm.temperature == 0.7
+
+    def test_langchain_sync_without_bypass_applies_temperature(self):
+        mock_llm = MockLangchainLLM()
+        mock_llm.temperature = 0.7
+        seen = {}
+        original = mock_llm.generate_prompt
+
+        def recording_generate_prompt(prompts, n=None, stop=None, callbacks=None):
+            seen["temperature"] = mock_llm.temperature
+            return original(prompts, n=n, stop=stop, callbacks=callbacks)
+
+        mock_llm.generate_prompt = recording_generate_prompt
+        wrapper = LangchainLLMWrapper(langchain_llm=mock_llm, bypass_temperature=False)
+        wrapper.generate_text(create_mock_prompt(), temperature=0.01)
+        assert seen["temperature"] == 0.01
+        assert mock_llm.temperature == 0.7
+
+    def test_llamaindex_sync_bypass_temperature_omits_temperature(self):
+        llm = MagicMock()
+        llm.complete.return_value = MagicMock(text="ok")
+        wrapper = LlamaIndexLLMWrapper(llm=llm, bypass_temperature=True)
+        wrapper.generate_text(create_mock_prompt(), temperature=0.01)
+        _, kwargs = llm.complete.call_args
+        assert "temperature" not in kwargs
+
+    def test_llamaindex_sync_without_bypass_forwards_temperature(self):
+        llm = MagicMock()
+        llm.complete.return_value = MagicMock(text="ok")
+        wrapper = LlamaIndexLLMWrapper(llm=llm, bypass_temperature=False)
+        wrapper.generate_text(create_mock_prompt(), temperature=0.01)
+        _, kwargs = llm.complete.call_args
+        assert kwargs["temperature"] == 0.01
